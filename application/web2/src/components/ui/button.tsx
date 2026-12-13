@@ -10,9 +10,12 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         destructive:
-          "border border-destructive bg-transparent text-destructive hover:bg-destructive/15 focus-visible:ring-destructive/30",
+          "border border-destructive/60 bg-card text-destructive hover:border-destructive hover:bg-destructive-tint focus-visible:border-destructive focus-visible:ring-destructive/40",
+        // Confirmación final de una acción destructiva (dentro del diálogo).
+        destructiveSolid:
+          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/40",
         outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border border-input/60 bg-card hover:border-input hover:bg-accent hover:text-accent-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:

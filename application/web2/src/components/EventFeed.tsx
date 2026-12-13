@@ -29,8 +29,8 @@ function Card({ delivery: highlight = false, children }: { delivery?: boolean; c
   return (
     <div
       className={cn(
-        'rounded-[10px] border px-3 py-2.5 text-[13px]',
-        highlight ? 'border-l-[3px] border-amber bg-amber-tint' : 'border-border bg-muted',
+        'rounded-lg border px-3 py-2.5 text-[13px]',
+        highlight ? 'border-verifica/40 bg-verifica-tint' : 'border-border bg-muted',
       )}
     >
       {children}
@@ -84,7 +84,7 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
         {error && <ErrorText>{error}</ErrorText>}
         {decrypted != null && (
           <Details summary="Recurso FHIR descifrado" open>
-            <Pre className="border-permit">{JSON.stringify(decrypted, null, 2)}</Pre>
+            <Pre className="border-verifica">{JSON.stringify(decrypted, null, 2)}</Pre>
           </Details>
         )}
       </CardBody>

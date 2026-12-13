@@ -7,10 +7,12 @@ import type { Consent, ConsentHistoryEntry } from '../types'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Badge, EmptyRow, ErrorText, OrgName, Panel, Result, tdCls, thCls } from '../ui'
+import type { Tone } from '../ui'
 
-function estado(c: Consent): { label: string; tone: 'permit' | 'deny' | 'warn' } {
-  if (c.Revoked) return { label: 'revocado', tone: 'deny' }
-  if (new Date(c.Expiry) <= new Date()) return { label: 'vencido', tone: 'warn' }
+// Revocado y vencido no son errores: es un consentimiento que ya no rige (gris).
+function estado(c: Consent): { label: string; tone: Tone } {
+  if (c.Revoked) return { label: 'revocado', tone: 'neutral' }
+  if (new Date(c.Expiry) <= new Date()) return { label: 'vencido', tone: 'neutral' }
   return { label: 'vigente', tone: 'permit' }
 }
 

@@ -22,7 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { Badge, Panel, Result, labelCls } from '../ui'
+import { Confirmar, Badge, Panel, Result, labelCls } from '../ui'
 import Dropdown from './Dropdown'
 
 function defaultExpiry() {
@@ -285,9 +285,23 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
                 <Button variant="outline" disabled={busy || !other || grantTypes.length === 0} onClick={() => revocar(false)}>
                   Revocar seleccionados
                 </Button>
-                <Button variant="destructive" disabled={busy || !other} onClick={() => revocar(true)}>
+                <Confirmar
+                  disabled={busy || !other}
+                  titulo={`¿Revocar todo lo cedido a ${other?.label}?`}
+                  descripcion={
+                    <>
+                      <p>
+                        {other?.label} pierde el acceso a todos los documentos de este paciente que le
+                        cedió {clinicByKey(org)?.label}, de cualquier tipo, no solo los marcados.
+                      </p>
+                      <p>Queda asentado en el ledger. Para volver a dar acceso hay que otorgar de nuevo.</p>
+                    </>
+                  }
+                  confirmar="Revocar todo"
+                  onConfirm={() => revocar(true)}
+                >
                   Revocar todo
-                </Button>
+                </Confirmar>
               </div>
             </>
           )}

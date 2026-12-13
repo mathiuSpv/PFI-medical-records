@@ -17,16 +17,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { Badge, Hint, OrgName, Panel, Result, labelCls, tdCls, thCls } from '../ui'
+import { Badge, Confirmar, Hint, OrgName, Panel, Result, labelCls, tdCls, thCls } from '../ui'
 import Dropdown from './Dropdown'
 
 function EstadoBadge({ estado }: { estado?: string }) {
-  if (!estado) return <Badge tone="warn">sin registro</Badge>
+  // Sin registro es una discrepancia entre las dos vistas: alerta. La baja es
+  // un estado normal de fin de vida, no un error: gris.
+  if (!estado) return <Badge tone="deny">sin registro</Badge>
   const activa = estado === 'activa' || estado === 'ACTIVA'
-  return <Badge tone={activa ? 'permit' : 'deny'}>{activa ? 'activa' : 'baja'}</Badge>
+  return <Badge tone={activa ? 'permit' : 'neutral'}>{activa ? 'activa' : 'baja'}</Badge>
 }
 
-const LOG_COLOR: Record<string, string> = { ok: 'font-semibold text-permit', error: 'font-semibold text-deny-ink' }
+const LOG_COLOR: Record<string, string> = { ok: 'font-semibold text-verifica-ink', error: 'font-semibold text-destructive' }
 
 interface Props {
   clinics: ClinicView[]
@@ -112,18 +114,30 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
                   {c.onChain?.motivoBaja && <div><Hint>{c.onChain.motivoBaja}</Hint></div>}
                 </TableCell>
                 <TableCell className={tenue}>
-                  {c.peerOk ? <Badge tone="permit">up</Badge> : <Badge tone="deny">down</Badge>}
+                  {c.peerOk ? <Badge tone="permit">en línea</Badge> : <Badge tone={c.activa ? 'deny' : 'neutral'}>caído</Badge>}
                 </TableCell>
                 <TableCell className={cn(tenue, 'w-px whitespace-nowrap')}>
                   {c.activa && (
-                    <Button
-                      variant="destructive" size="sm"
+                    <Confirmar
+                      size="sm"
                       disabled={!!busy || activas < 2}
                       title={activas < 2 ? 'No se puede dar de baja la última clínica activa' : undefined}
-                      onClick={() => baja(c)}
+                      titulo={`¿Dar de baja a ${c.label}?`}
+                      descripcion={
+                        <>
+                          <p>
+                            Sale de <code>canal-nacional</code>
+                            {c.privateChannel && <> y deja de operar <code>{c.privateChannel}</code></>}
+                            : no va a poder emitir, ceder ni pedir acceso. Sus documentos y consentimientos siguen en el ledger.
+                          </p>
+                          <p>La reconfiguración de la red tarda ~30-40 s y no se deshace desde la consola.</p>
+                        </>
+                      }
+                      confirmar={`Dar de baja a ${c.label}`}
+                      onConfirm={() => baja(c)}
                     >
-                      Dar de baja
-                    </Button>
+                      Dar de baja<span className="sr-only"> a {c.label}</span>
+                    </Confirmar>
                   )}
                 </TableCell>
               </TableRow>
@@ -132,7 +146,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
         </TableBody>
       </Table>
 
-      <h3 className="mt-5 text-sm font-semibold">Nueva institución</h3>
+      <h3 className="mt-6 text-sm font-semibold">Nueva institución</h3>
       <div className="mt-2.5 grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-2.5 border-t pt-3.5 max-[700px]:grid-cols-1">
         <Label className={labelCls}>
           Identificador

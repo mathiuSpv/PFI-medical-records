@@ -232,16 +232,16 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
       expanded={soloMapa}
       title={
         <div className="flex items-center gap-2.5">
-          {soloMapa && <img className="block flex-none" src="/favicon.svg" alt="Medámbar" width="28" height="28" />}
-          <h2 className="font-head text-[15px] font-semibold leading-none">Trazabilidad de los activos</h2>
+          {soloMapa && <img className="block flex-none" src="/favicon.svg" alt="Medambar" width="28" height="28" />}
+          <h2 className="text-base font-semibold leading-tight">Trazabilidad de los activos</h2>
         </div>
       }
       action={
         grafoFull.capas.length > 0 && (
-          <Label className={cn(labelCls, 'flex-row items-center gap-2')}>
+          <Label className={cn(labelCls, 'flex-row items-center gap-2 whitespace-nowrap max-sm:flex-col max-sm:items-stretch max-sm:gap-1')}>
             Capa de red
             <Dropdown
-              className="min-w-[220px]"
+              className="min-w-[220px] max-sm:min-w-0"
               value={capaActiva}
               onChange={setCapaSel}
               options={grafoFull.capas.map((c) => ({ value: c, label: nombreJurisdiccion(c) }))}
@@ -265,7 +265,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
               porque son acciones sobre el mapa y no sobre el panel. */}
           <div className="absolute right-2.5 top-2.5 z-[2] flex gap-1.5">
             <Button
-              variant="outline" size="icon-sm" className="rounded-full text-[15px]"
+              variant="outline" size="icon-sm" className="bg-card text-[15px]"
               onClick={reacomodar} title="Reacomodar el grafo" aria-label="Reacomodar el grafo"
             >
               <RefreshCw className="size-[15px]" />
@@ -275,7 +275,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             <Button
               variant="outline"
               size="icon-sm"
-              className={cn('rounded-full text-[15px]', soloMapa && 'border-primary text-primary')}
+              className={cn('bg-card text-[15px]', soloMapa && 'border-primary')}
               onClick={() => irA(soloMapa ? '/red' : RUTA_MAPA)}
               aria-pressed={soloMapa}
               title={soloMapa ? 'Volver a Red de datos' : 'Ver solo el mapa'}
@@ -294,7 +294,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             // fija el aspect ratio del viewBox, que en una pantalla ancha da más
             // alto que la pantalla y estira la página en vez de ajustarse.
             className={cn(
-              'block w-full cursor-grab touch-none rounded-[10px] border border bg-background active:cursor-grabbing',
+              'block w-full cursor-grab touch-none rounded-lg border bg-background active:cursor-grabbing',
               soloMapa ? 'absolute inset-0 h-full' : 'h-auto',
             )}
             onPointerDown={(e) => { arrastreRef.current = { tipo: 'lienzo', x0: e.clientX, y0: e.clientY, vx: vista.x, vy: vista.y } }}
@@ -327,8 +327,8 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                     <text
                       x="14" y={top + 20}
                       className={cn(
-                        'pointer-events-none font-head text-[11px] font-bold uppercase tracking-[0.04em]',
-                        esNacional ? 'fill-foreground' : 'fill-permit',
+                        'pointer-events-none text-xs font-semibold',
+                        esNacional ? 'fill-foreground' : 'fill-verifica-ink',
                       )}
                     >
                       {esNacional ? 'Nacional · canal-nacional' : `${nombreJurisdiccion(capa)} · canal-${capa}`}
@@ -415,7 +415,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                     ) : n.baja ? (
                       <circle
                         r={t.radio}
-                        className={cn('fill-card stroke-deny [stroke-dasharray:4_3]', elegido ? 'stroke-[3px]' : 'stroke-2')}
+                        className={cn('fill-card stroke-neutro [stroke-dasharray:4_3]', elegido ? 'stroke-[3px]' : 'stroke-2')}
                       />
                     ) : (
                       <circle r={t.radio} className={cn('fill-primary', borde)} style={n.color ? { fill: n.color } : undefined} />
@@ -425,7 +425,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                       {n.etiqueta}
                     </text>
                     {n.subtipo && (
-                      <text y={t.radio + 27} textAnchor="middle" className={cn(TEXTO_PERFILADO, 'fill-muted text-[10px]')}>
+                      <text y={t.radio + 27} textAnchor="middle" className={cn(TEXTO_PERFILADO, 'fill-muted-foreground text-[10px]')}>
                         {n.subtipo}
                       </text>
                     )}
@@ -437,7 +437,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             {/* Lienzo vacío: sin esto queda un rectángulo en blanco y no se
                 distingue "todavía cargando" de "no pasó nada todavía". */}
             {grafo.nodos.length === 0 && (
-              <text x={W / 2} y={H / 2} textAnchor="middle" className="fill-muted text-sm italic">
+              <text x={W / 2} y={H / 2} textAnchor="middle" className="fill-muted-foreground text-sm italic">
                 {cargando
                   ? 'Leyendo el ledger…'
                   : clinics.length
@@ -448,14 +448,15 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
           </svg>
         </div>
 
-        <aside className={cn('rounded-[10px] border border bg-muted p-3.5', soloMapa && 'max-h-[32vh] w-full overflow-y-auto')}>
+        <aside className={cn('rounded-lg border bg-muted p-3.5', soloMapa && 'max-h-[32vh] w-full overflow-y-auto')}>
           {!sel && (
             <>
               <h3 className="mb-1 text-sm">Referencias</h3>
               {/* La referencia tiene que coincidir con lo que se dibuja: forma
                   y color, no solo color. */}
               <ul className={cn('my-2.5 flex list-none gap-1.5 p-0 text-xs', soloMapa ? 'flex-row flex-wrap gap-x-[18px]' : 'flex-col')}>
-                <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full bg-primary" /> Institución</li>
+                <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full bg-primary" /> Institución (un tono por institución)</li>
+                <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full border-2 border-dashed border-neutro" /> Institución dada de baja</li>
                 <li className="flex items-center gap-2"><span className="h-[11px] w-4 flex-none rounded-sm bg-activo" /> Activo médico digital</li>
                 <li className="flex items-center gap-2"><span className="h-[3px] w-4 flex-none rounded-sm bg-line" /> Emitió el documento</li>
               </ul>
@@ -473,11 +474,11 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
               </Props>
               <div className="flex flex-wrap gap-2">
                 {sel.tipo === 'activo' && (
-                  <Button variant="outline" size="sm" className="rounded-full" onClick={() => irA(rutaActivo(sel.etiqueta))}>
-                    ver bloques →
+                  <Button variant="outline" size="sm" onClick={() => irA(rutaActivo(sel.etiqueta))}>
+                    Ver bloques →
                   </Button>
                 )}
-                <Button variant="outline" size="sm" className="rounded-full" onClick={() => setSel(null)}>cerrar</Button>
+                <Button variant="outline" size="sm" onClick={() => setSel(null)}>Cerrar</Button>
               </div>
             </>
           )}

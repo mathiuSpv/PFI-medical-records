@@ -8,17 +8,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Clinic, ClinicView, SseMessage } from './types'
 
-// Las dos clínicas iniciales conservan sus colores fijos; a las demás se les
-// asigna uno estable derivado del key, para que la misma clínica se vea igual.
+// Color de cada institución en el grafo (solo ahí: en tablas y feed el nombre
+// va en el color de texto). Las dos clínicas iniciales tienen el suyo fijo; a
+// las demás se les asigna uno estable derivado del key, para que la misma
+// clínica se vea igual. Todos son tonos de la familia del azul institucional,
+// con 3:1 o más sobre el lienzo niebla, y evitan el verde y el ámbar, que en la
+// consola significan permitido y alerta.
 const COLOR_FIJOS: Record<string, string> = {
-  generica1: 'var(--color-org1)',
-  generica2: 'var(--color-org2)',
+  generica1: '#1f3a5f',
+  generica2: '#3a6ea5',
 }
-// Tonos claros: estos colores se usan como texto (el nombre de la institución
-// en tablas y feed) sobre los paneles oscuros, así que todos tienen que pasar
-// 4.5:1 sobre --card. Se evitan el azul y el teal de los dos colores fijos y el
-// ámbar de marca, que es el de la acción primaria.
-const PALETA = ['#c39bff', '#ff9e64', '#ff85bd', '#5fd3ea', '#a9a4ff', '#d7e36a']
+const PALETA = ['#6b4e8c', '#4f6d7a', '#8c4f6b', '#5a5f8c', '#2f4f7f', '#7a6a8c']
 
 export function colorFor(key: string): string {
   if (COLOR_FIJOS[key]) return COLOR_FIJOS[key]
@@ -43,7 +43,7 @@ export function setClinics(lista: Clinic[] | null | undefined): ClinicView[] {
 export const clinicByKey = (key: string | undefined) => clinicsCache.find((c) => c.key === key)
 
 export const orgByMsp = (mspId: string): { label: string; color: string } =>
-  clinicsCache.find((c) => c.mspId === mspId) ?? { label: mspId, color: 'var(--color-muted)' }
+  clinicsCache.find((c) => c.mspId === mspId) ?? { label: mspId, color: 'var(--color-neutro)' }
 
 export const msgError = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 

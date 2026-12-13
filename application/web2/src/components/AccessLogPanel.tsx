@@ -35,7 +35,7 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
                 </TableCell>
                 <TableCell className={tdCls}>{l.ResourceType}</TableCell>
                 <TableCell className={tdCls}><code title={l.PatientIDHash}>{shortHash(l.PatientIDHash)}</code></TableCell>
-                <TableCell className={tdCls}><Badge tone={l.Decision === 'PERMIT' ? 'permit' : 'deny'}>{l.Decision}</Badge></TableCell>
+                <TableCell className={tdCls}><Badge tone={l.Decision === 'PERMIT' ? 'permit' : 'deny'}>{l.Decision === 'PERMIT' ? 'permitido' : 'denegado'}</Badge></TableCell>
                 <TableCell className={`${tdCls} text-muted-foreground`}>{l.Reason || '—'}</TableCell>
                 <TableCell className={tdCls}><code className="text-muted-foreground" title={l.TxID}>{shortHash(l.TxID, 8)}</code></TableCell>
               </TableRow>
