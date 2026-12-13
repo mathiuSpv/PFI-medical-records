@@ -51,9 +51,9 @@ export const Hint = ({ className, ...rest }: ComponentProps<'span'>) => (
 // ---- Estados ----
 
 // Como en la maqueta de la marca: el estado es un punto de color y una palabra
-// al lado, en el color de texto. El verde marca lo permitido, el ámbar alerta
-// (denegado, nodo caído) y el gris lo que ya no está vigente. El color nunca va
-// solo: la palabra dice lo mismo.
+// al lado, en el color de texto. El verde marca lo permitido, el ámbar solo lo
+// denegado y el gris todo lo demás (baja, revocado, vencido, caído). El color
+// nunca va solo: la palabra dice lo mismo.
 export type Tone = 'permit' | 'deny' | 'neutral'
 
 const PUNTO: Record<Tone, string> = {
@@ -147,7 +147,15 @@ export const EmptyRow = ({ cols, children }: { cols: number; children: ReactNode
 
 // Encabezado de columna en versión compacta, como el de las tablas del dashboard.
 export const thCls = 'h-9 px-2 text-xs font-medium text-muted-foreground'
-export const tdCls = 'px-2 py-[7px] align-top whitespace-normal'
+export const tdCls = 'px-2 py-[7px] align-top whitespace-normal break-words'
+
+// Anchos de columna fijos. Con table-layout: fixed el navegador no reparte el
+// ancho según el contenido, así que filtrar o refrescar no mueve las columnas.
+// null = columna flexible: se lleva lo que sobra. La tabla lleva además un
+// min-w para que en pantallas angostas se deslice en vez de apretarse.
+export const Columnas = ({ anchos }: { anchos: (string | null)[] }) => (
+  <colgroup>{anchos.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+)
 
 // ---- Formularios ----
 

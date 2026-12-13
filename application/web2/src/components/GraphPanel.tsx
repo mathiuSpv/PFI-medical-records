@@ -439,9 +439,9 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             {grafo.nodos.length === 0 && (
               <text x={W / 2} y={H / 2} textAnchor="middle" className="fill-muted-foreground text-sm italic">
                 {cargando
-                  ? 'Leyendo el ledger…'
+                  ? 'Cargando…'
                   : clinics.length
-                    ? 'Sin activos emitidos todavía — emití uno desde Operación.'
+                    ? 'Todavía no hay activos. Se emiten desde Acciones.'
                     : 'No hay instituciones en el registro.'}
               </text>
             )}
@@ -455,10 +455,10 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
               {/* La referencia tiene que coincidir con lo que se dibuja: forma
                   y color, no solo color. */}
               <ul className={cn('my-2.5 flex list-none gap-1.5 p-0 text-xs', soloMapa ? 'flex-row flex-wrap gap-x-[18px]' : 'flex-col')}>
-                <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full bg-primary" /> Institución (un tono por institución)</li>
+                <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full bg-primary" /> Institución</li>
                 <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full border-2 border-dashed border-neutro" /> Institución dada de baja</li>
                 <li className="flex items-center gap-2"><span className="h-[11px] w-4 flex-none rounded-sm bg-activo" /> Activo médico digital</li>
-                <li className="flex items-center gap-2"><span className="h-[3px] w-4 flex-none rounded-sm bg-line" /> Emitió el documento</li>
+                <li className="flex items-center gap-2"><span className="h-[3px] w-4 flex-none rounded-sm bg-line" /> Emisión</li>
               </ul>
             </>
           )}

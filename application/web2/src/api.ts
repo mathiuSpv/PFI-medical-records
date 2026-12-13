@@ -11,14 +11,14 @@ import type { Clinic, ClinicView, SseMessage } from './types'
 // Color de cada institución en el grafo (solo ahí: en tablas y feed el nombre
 // va en el color de texto). Las dos clínicas iniciales tienen el suyo fijo; a
 // las demás se les asigna uno estable derivado del key, para que la misma
-// clínica se vea igual. Todos son tonos de la familia del azul institucional,
-// con 3:1 o más sobre el lienzo niebla, y evitan el verde y el ámbar, que en la
-// consola significan permitido y alerta.
+// clínica se vea igual. Solo azules y pizarras: la paleta de la marca no tiene
+// otros tonos, y el verde y el ámbar ya significan permitido y denegado. Todos
+// pasan 3:1 sobre el lienzo niebla.
 const COLOR_FIJOS: Record<string, string> = {
   generica1: '#1f3a5f',
   generica2: '#3a6ea5',
 }
-const PALETA = ['#6b4e8c', '#4f6d7a', '#8c4f6b', '#5a5f8c', '#2f4f7f', '#7a6a8c']
+const PALETA = ['#2d5b8a', '#5b6770', '#4a7fb0', '#36485c', '#6f8193', '#24496f']
 
 export function colorFor(key: string): string {
   if (COLOR_FIJOS[key]) return COLOR_FIJOS[key]

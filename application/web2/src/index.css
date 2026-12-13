@@ -1,7 +1,7 @@
 /* Consola Medambar. Sigue la identidad del informe (secciones/negocio/marca.tex
    y su maqueta imagenes/marca/medambar-aplicacion.svg): fondo niebla, azul
    institucional para la jerarquía y el texto, verde verificación para lo
-   permitido y ámbar SOLO para alertar (acceso denegado, nodo caído). Nada de
+   permitido y ámbar SOLO para el acceso denegado. Nada de
    color decorativo, degradés ni brillos: la marca tiene que leerse confiable e
    institucional, no cripto.
 
@@ -75,15 +75,15 @@
   --color-verifica: #2a9d8f;      /* verde verificación: puntos de estado, nodos */
   --color-verifica-ink: #1e7268;  /* el mismo verde, oscurecido para texto */
   --color-verifica-tint: #e6f4f2;
-  --color-alerta: #e9a23b;        /* ámbar alerta: denegado, nodo caído */
+  --color-alerta: #e9a23b;        /* ámbar alerta: solo acceso denegado */
   --color-alerta-ink: #8c5a0b;
   --color-alerta-tint: #fdf3e3;
-  --color-neutro: #8795a1;        /* baja, revocado, vencido */
+  --color-neutro: #8795a1;        /* baja, revocado, vencido, caído, sin registro */
   --color-destructive-tint: #fdecea;
-  /* Barra superior: azul institucional, como en la maqueta de la marca. */
-  --color-bar: #1f3a5f;
-  --color-bar-ink: #ffffff;       /* solapa activa: 11.5:1 */
-  --color-bar-muted: #c9d6e2;     /* solapas en reposo: 7.8:1 sobre la barra */
+  /* Barra superior liviana: blanca con una línea fina al pie. */
+  --color-bar: #ffffff;
+  --color-bar-ink: #1f3a5f;       /* solapa activa: 11.5:1 */
+  --color-bar-muted: #5b6770;     /* solapas en reposo: 5.8:1 */
 
   --font-logo: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
   --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;

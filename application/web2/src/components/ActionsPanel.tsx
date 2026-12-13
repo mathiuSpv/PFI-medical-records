@@ -103,15 +103,17 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
 
   const other = clinicByKey(targetKey)
 
-  const run = async (label: string, fn: () => Promise<ResultadoAccion['data']>) => {
+  // exito y fallo son el texto que ve el usuario: nunca el nombre de la función
+  // del chaincode.
+  const run = async (exito: string, fallo: string, fn: () => Promise<ResultadoAccion['data']>) => {
     setBusy(true)
     setResult(null)
     try {
       const data = await fn()
-      setResult({ ok: true, label, data })
+      setResult({ ok: true, label: exito, data })
       onDone()
     } catch (err) {
-      setResult({ ok: false, label, error: msgError(err) })
+      setResult({ ok: false, label: fallo, error: msgError(err) })
     } finally {
       setBusy(false)
     }
@@ -120,12 +122,12 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
   const toggleType = (t: string) =>
     setGrantTypes((ts) => (ts.includes(t) ? ts.filter((x) => x !== t) : [...ts, t]))
 
-  const emitir = () => run('EmitAsset', async () => {
+  const emitir = () => run('Activo emitido', 'No se pudo emitir el activo', async () => {
     const resource = JSON.parse(manual ?? resourceJSON)
     return api('/assets', { org, patientId, resourceType, resource })
   })
 
-  const otorgar = () => run('GrantConsent', () => api('/consents', {
+  const otorgar = () => run('Consentimiento otorgado', 'No se pudo otorgar el consentimiento', () => api('/consents', {
     org,
     grantedToOrg: other?.mspId,
     patientId,
@@ -133,7 +135,7 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
     expiry: `${expiry}T23:59:59Z`,
   }))
 
-  const revocar = (total: boolean) => run('RevokeConsent', () => api('/consents/revoke', {
+  const revocar = (total: boolean) => run('Consentimiento revocado', 'No se pudo revocar el consentimiento', () => api('/consents/revoke', {
     org,
     grantedToOrg: other?.mspId,
     patientId,
@@ -156,12 +158,12 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
       <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-x-7 gap-y-3 max-[900px]:grid-cols-1">
         <div className="flex flex-col gap-2.5">
           <Label className={labelCls}>
-            {tab === 'emitir' ? 'Emite como' : 'Otorga'}
+            {tab === 'emitir' ? 'Institución que emite' : 'Institución que otorga'}
             <Dropdown
               value={org ?? ''}
               onChange={setOrg}
               options={clinics.map((c) => ({ value: c.key, label: c.label }))}
-              ariaLabel={tab === 'emitir' ? 'Emite como' : 'Otorga'}
+              ariaLabel={tab === 'emitir' ? 'Institución que emite' : 'Institución que otorga'}
             />
           </Label>
 
@@ -172,11 +174,11 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
 
           <div className="flex flex-wrap items-end gap-2.5">
             <Label className={cn(labelCls, 'min-w-40 flex-1')}>
-              Código RENAPER
-              <Input value={dni} onChange={(e) => setDni(e.target.value)} placeholder="DNI, p.ej. 30111222" inputMode="numeric" />
+              DNI del paciente
+              <Input value={dni} onChange={(e) => setDni(e.target.value)} placeholder="p. ej. 30111222" inputMode="numeric" />
             </Label>
             <Button variant="outline" disabled={renaperBusy || !dni.trim()} onClick={validarIdentidad}>
-              {renaperBusy ? 'Validando…' : 'Validar identidad'}
+              {renaperBusy ? 'Validando…' : 'Validar en RENAPER'}
             </Button>
           </div>
           {renaper?.found && renaper.persona && (
@@ -186,7 +188,7 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
               </Badge>
             </div>
           )}
-          {renaper && !renaper.found && <div className="self-start"><Badge tone="deny">no encontrado en RENAPER</Badge></div>}
+          {renaper && !renaper.found && <div className="self-start"><Badge tone="deny">DNI no encontrado en RENAPER</Badge></div>}
 
           {tab === 'emitir' && (
             <Label className={labelCls}>
@@ -249,7 +251,7 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
                 />
               </Label>
               <Button disabled={busy} onClick={emitir}>
-                {busy ? 'Emitiendo…' : 'Cifrar, subir a IPFS y emitir'}
+                {busy ? 'Emitiendo…' : 'Cifrar y emitir'}
               </Button>
             </>
           )}
@@ -287,14 +289,14 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
                 </Button>
                 <Confirmar
                   disabled={busy || !other}
-                  titulo={`¿Revocar todo lo cedido a ${other?.label}?`}
+                  titulo={`¿Revocar el consentimiento a ${other?.label}?`}
                   descripcion={
                     <>
                       <p>
-                        {other?.label} pierde el acceso a todos los documentos de este paciente que le
-                        cedió {clinicByKey(org)?.label}, de cualquier tipo, no solo los marcados.
+                        {other?.label} pierde el acceso a todos los documentos de este paciente que
+                        emitió {clinicByKey(org)?.label}, de cualquier tipo, no solo a los marcados.
                       </p>
-                      <p>Queda asentado en el ledger. Para volver a dar acceso hay que otorgar de nuevo.</p>
+                      <p>La revocación queda registrada en el ledger. Para volver a dar acceso hay que otorgar un consentimiento nuevo.</p>
                     </>
                   }
                   confirmar="Revocar todo"
@@ -310,12 +312,12 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
 
       <div className="mt-3 flex flex-col gap-2.5" aria-live="polite">
         {busy && <Result kind="pending">Enviando transacción…</Result>}
-        {result && !result.ok && <Result kind="error"><strong>{result.label}</strong>: {result.error}</Result>}
+        {result && !result.ok && <Result kind="error"><strong>{result.label}.</strong> {result.error}</Result>}
         {result?.ok && (
           <Result kind="ok">
-            <strong>{result.label} OK</strong>
-            {result.data?.cid && <> · CID <code>{result.data.cid}</code></>}
-            {result.data?.patientIDHash && <> · hash <code>{result.data.patientIDHash.slice(0, 16)}…</code></>}
+            <strong>{result.label}.</strong>
+            {result.data?.cid && <> CID en IPFS: <code>{result.data.cid}</code></>}
+            {result.data?.patientIDHash && <> · Paciente (hash): <code>{result.data.patientIDHash.slice(0, 16)}…</code></>}
           </Result>
         )}
       </div>

@@ -80,11 +80,12 @@ const ORIGENES: Record<string, string> = {
   '/mapa': 'Volver al mapa',
   '/operacion/activos': 'Volver a Activos',
   '/operacion/auditoria': 'Volver a Auditoría',
+  '/': 'Volver a Auditoría',
 }
 
 type Resultado =
   | { ok: true; accion: string; etiqueta: string; data: { decision?: string; reason?: string } }
-  | { ok: false; etiqueta: string; error: string }
+  | { ok: false; accion: string; etiqueta: string; error: string }
 
 interface Props_ {
   id: string
@@ -113,7 +114,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
       setResultado({ ok: true, accion, etiqueta, data })
       onDone?.()
     } catch (err) {
-      setResultado({ ok: false, etiqueta, error: msgError(err) })
+      setResultado({ ok: false, accion, etiqueta, error: msgError(err) })
     } finally {
       setOcupado(null)
     }
@@ -200,7 +201,13 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
     resourceTypes: [],
   }))
 
-  const pedirAcceso = () => correr('pedir', 'CheckAccess', () =>
+  const FALLO: Record<string, string> = {
+    pedir: 'No se pudo evaluar el pedido de acceso',
+    ceder: 'No se pudo otorgar el consentimiento',
+    revocar: 'No se pudo revocar el consentimiento',
+  }
+
+  const pedirAcceso = () => correr('pedir', 'Pedido de acceso', () =>
     api<object>('/check-access', { org: solicitanteValido, fhirResourceID: id }))
 
   return (
@@ -241,13 +248,13 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           {emisorActivo && orgDestino && (
             <div className="flex flex-wrap items-end gap-2.5 border-l pl-5 max-sm:border-l-0 max-sm:pl-0">
               <Label className={cn(labelCls, 'min-w-48')}>
-                Ceder a
+                Otorgar consentimiento a
                 <Dropdown
                   value={destinoValido}
                   onChange={setDestino}
                   disabled={!!ocupado || destinatarias.length < 2}
                   options={destinatarias.map((c) => ({ value: c.key, label: c.label }))}
-                  ariaLabel="Ceder a"
+                  ariaLabel="Otorgar consentimiento a"
                 />
               </Label>
               {cedido ? (
@@ -256,25 +263,25 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
                 // la confirmación lo dicen con los tipos que se pierden.
                 <Confirmar
                   disabled={!!ocupado}
-                  titulo={`¿Revocar todo lo cedido a ${orgDestino.label}?`}
+                  titulo={`¿Revocar el consentimiento a ${orgDestino.label}?`}
                   descripcion={
                     <>
                       <p>
                         {orgDestino.label} pierde el acceso a <strong className="text-foreground">todos</strong> los
-                        documentos de este paciente que le cedió {emisor.label}, no solo a este {activo.ResourceType}:
+                        documentos de este paciente que emitió {emisor.label}, no solo a este {activo.ResourceType}. Tipos que pierde:
                       </p>
                       <p className="font-medium text-foreground">{consentDestino?.ResourceTypes?.join(', ') || 'todos los tipos'}</p>
-                      <p>Queda asentado en el ledger. Para volver a dar acceso hay que ceder de nuevo.</p>
+                      <p>La revocación queda registrada en el ledger. Para volver a dar acceso hay que otorgar un consentimiento nuevo.</p>
                     </>
                   }
-                  confirmar="Revocar todo"
+                  confirmar="Revocar consentimiento"
                   onConfirm={revocar}
                 >
-                  {ocupado === 'revocar' ? 'Revocando…' : `Revocar todo lo cedido a ${orgDestino.label}`}
+                  {ocupado === 'revocar' ? 'Revocando…' : 'Revocar consentimiento'}
                 </Confirmar>
               ) : (
                 <Button variant="outline" disabled={!!ocupado} onClick={ceder}>
-                  {ocupado === 'ceder' ? 'Cediendo…' : `Ceder ${activo.ResourceType} por un año (firma ${emisor.label})`}
+                  {ocupado === 'ceder' ? 'Otorgando…' : 'Otorgar por un año'}
                 </Button>
               )}
             </div>
@@ -282,7 +289,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
 
           {!emisorActivo && (
             <Hint>
-              {emisor.label} está dada de baja: sin su identidad no se puede ceder ni revocar este documento.
+              {emisor.label} está dada de baja. Sin su firma no se pueden otorgar ni revocar consentimientos sobre este documento.
             </Hint>
           )}
 
@@ -295,7 +302,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
             al lector de pantalla, no solo se pintan. */}
         <div aria-live="polite" className="flex flex-col gap-2.5 empty:hidden">
         {resultado && !resultado.ok && (
-          <Result kind="error"><strong>{resultado.etiqueta} falló</strong>: {resultado.error}</Result>
+          <Result kind="error"><strong>{FALLO[resultado.accion] ?? 'No se pudo completar la operación'}.</strong> {resultado.error}</Result>
         )}
         {resultado?.ok && resultado.accion === 'pedir' && (
           <div
@@ -311,14 +318,14 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
               />
               {resultado.data.decision === 'PERMIT' ? 'Acceso permitido' : 'Acceso denegado'}
               <span className="text-[13px] font-normal text-muted-foreground">
-                {quienPide?.label} · {resultado.data.decision}
+                Pidió {quienPide?.label}
               </span>
             </div>
             {resultado.data.reason && <div className="text-sm">{resultado.data.reason}</div>}
           </div>
         )}
         {resultado?.ok && resultado.accion !== 'pedir' && (
-          <Result kind="ok"><strong>{resultado.etiqueta}</strong>: ya se ve en el historial.</Result>
+          <Result kind="ok"><strong>{resultado.etiqueta}.</strong> Ya figura en el historial.</Result>
         )}
         </div>
 
@@ -329,8 +336,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           <Prop label="Emitido"><span title={activo.Timestamp}>{fmtFecha(activo.Timestamp)}</span></Prop>
           <Prop label="Paciente"><Hash>{activo.PatientIDHash}</Hash></Prop>
           <Prop label="CID en IPFS"><Hash>{activo.IpfsCid}</Hash></Prop>
-          <Prop label="Contenido">cifrado AES-256-GCM, fuera del ledger</Prop>
-          <Prop label="Bloque de emisión"><span className="text-muted-foreground">no disponible</span></Prop>
+          <Prop label="Contenido">Cifrado (AES-256-GCM) en IPFS, fuera del ledger</Prop>
         </Props>
       </Panel>
 
@@ -344,8 +350,8 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
         action={
           <Hint>
             {cargandoHistorial
-              ? 'cargando…'
-              : `${entradas} ${entradas === 1 ? 'entrada' : 'entradas'} sobre este documento`}
+              ? 'Cargando…'
+              : `${entradas} ${entradas === 1 ? 'movimiento' : 'movimientos'}`}
           </Hint>
         }
       >
@@ -367,7 +373,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
                   <strong>{para.label}</strong>
                 </div>
                 <div className="text-muted-foreground">
-                  {c.ResourceTypes?.length ? c.ResourceTypes.join(', ') : 'sin tipos'}
+                  {c.ResourceTypes?.length ? c.ResourceTypes.join(', ') : 'Sin tipos vigentes'}
                   {' · vence '}{fmtDia(c.Expiry)}
                 </div>
               </li>
@@ -385,7 +391,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
                   <span className="text-muted-foreground" title={l.Timestamp}>{fmtFecha(l.Timestamp)}</span>
                 </div>
                 {l.Reason && <div className="text-muted-foreground">{l.Reason}</div>}
-                <div className="text-muted-foreground">tx <Hash>{l.TxID}</Hash></div>
+                <div className="text-muted-foreground">Transacción <Hash>{l.TxID}</Hash></div>
                 <Bloque txId={l.TxID} channel={l._channel} />
               </li>
             )

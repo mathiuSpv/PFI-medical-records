@@ -73,7 +73,7 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
           <OrgName>{to.label}</OrgName>
         </div>
         <div className="text-muted-foreground">{delivery.resourceType} · <code>{delivery.fhirResourceID}</code></div>
-        <Details summary="Sobre (ECDH P-256 + HKDF + AES-256-GCM)">
+        <Details summary="Sobre cifrado">
           <Pre>{JSON.stringify(delivery.envelope, null, 2)}</Pre>
         </Details>
         {!decrypted && (
@@ -99,15 +99,15 @@ export default function EventFeed({ feed, soloEntregas = false }: { feed: FeedIt
   return (
     <Panel
       title={soloEntregas ? 'Entregas de clave' : 'Eventos en vivo'}
-      action={<Hint>{soloEntregas ? 'ECDH P-256 + HKDF + AES-256-GCM' : 'SSE · canal-nacional'}</Hint>}
+      action={<Hint>{soloEntregas ? 'ECDH P-256 + HKDF + AES-256-GCM' : 'En vivo · canal-nacional'}</Hint>}
       className="max-h-[calc(100vh-60px)]"
     >
       <div className={cn('flex flex-col gap-2.5 overflow-y-auto', soloEntregas && 'grid grid-cols-[repeat(auto-fill,minmax(min(100%,380px),1fr))] items-start')}>
         {items.length === 0 && (
           <div className="col-span-full p-3.5 text-center italic text-muted-foreground">
             {soloEntregas
-              ? 'Sin entregas de clave todavía: aparecen cuando un pedido de acceso recibe PERMIT.'
-              : 'Sin eventos.'}
+              ? 'Todavía no hay entregas de clave. Aparecen cuando se permite un pedido de acceso.'
+              : 'Todavía no hay eventos.'}
           </div>
         )}
         {items.map((item, i) => {
@@ -124,12 +124,12 @@ export default function EventFeed({ feed, soloEntregas = false }: { feed: FeedIt
             return (
               <Card key={`${item.txId}-${i}`}>
                 <CardTitle>
-                  {alta ? <Building2 className="size-4 text-primary" /> : <LogOut className="size-4 text-primary" />} {item.eventName} <span className="font-normal text-muted-foreground">{fmtTs(item.receivedAt)}</span>
+                  {alta ? <Building2 className="size-4 text-primary" /> : <LogOut className="size-4 text-primary" />} {alta ? 'Alta de institución' : 'Baja de institución'} <span className="font-normal text-muted-foreground">{fmtTs(item.receivedAt)}</span>
                 </CardTitle>
                 <CardBody>
                   <span>
                     <OrgName>{org.label ?? item.nombre ?? item.mspId}</OrgName>
-                    {alta ? ' se incorporó al bus' : ' fue dada de baja del bus'}
+                    {alta ? ' se sumó a la red' : ' salió de la red'}
                   </span>
                   <div className="text-muted-foreground">
                     <code>{item.mspId}</code>
@@ -144,11 +144,11 @@ export default function EventFeed({ feed, soloEntregas = false }: { feed: FeedIt
           const req = orgByMsp(item.requesterOrg ?? '')
           return (
             <Card key={`${item.txId}-${i}`}>
-              <CardTitle><Zap className="size-4 text-primary" /> {item.eventName} <span className="font-normal text-muted-foreground">{fmtTs(item.receivedAt)}</span></CardTitle>
+              <CardTitle><Zap className="size-4 text-primary" /> Acceso permitido <span className="font-normal text-muted-foreground">{fmtTs(item.receivedAt)}</span></CardTitle>
               <CardBody>
                 <span>
                   <OrgName>{req.label}</OrgName>
-                  {' obtuvo PERMIT sobre '}<code>{item.fhirResourceID}</code>
+                  {' obtuvo acceso a '}<code>{item.fhirResourceID}</code>
                 </span>
                 <div className="text-muted-foreground">
                   {item.resourceType}
