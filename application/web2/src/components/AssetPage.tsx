@@ -17,7 +17,7 @@ import type { AccessLog, Asset, BlockInfo, ClinicView, Consent } from '../types'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import { Badge, Hint, Panel, Prop, Props, Result, labelCls } from '../ui'
+import { Badge, Confirmar, Hint, Panel, Prop, Props, Result, labelCls } from '../ui'
 import Dropdown from './Dropdown'
 
 const Hash = ({ children }: { children: ReactNode }) => <code className="break-all">{children}</code>
@@ -37,12 +37,14 @@ function Bloque({ txId, channel }: { txId: string; channel?: string }) {
     return () => { vivo = false }
   }, [txId, channel])
 
-  const ficha = 'mt-2.5 rounded-lg border px-3 py-2.5'
+  // Superficie hundida y sin borde: va dentro de un ítem del historial que ya
+  // tiene el suyo.
+  const ficha = 'mt-2.5 rounded-md px-3 py-2.5'
 
-  if (estado.cargando) return <div className={cn(ficha, 'border bg-muted italic text-muted-foreground')}>Buscando el bloque…</div>
+  if (estado.cargando) return <div className={cn(ficha, 'bg-muted italic text-muted-foreground')}>Buscando el bloque…</div>
   if (estado.error) {
     return (
-      <div className={cn(ficha, 'border-destructive bg-deny-tint text-deny-ink')}>
+      <div className={cn(ficha, 'bg-destructive-tint text-destructive')}>
         No se pudo leer el bloque: {estado.error}
       </div>
     )
@@ -50,8 +52,8 @@ function Bloque({ txId, channel }: { txId: string; channel?: string }) {
 
   const b = estado.datos!
   return (
-    <div className={cn(ficha, 'border bg-muted')}>
-      <div className="mb-1.5 text-[13px] font-bold">bloque #{b.numero}</div>
+    <div className={cn(ficha, 'bg-muted')}>
+      <div className="mb-1.5 text-[13px] font-semibold">Bloque #{b.numero}</div>
       <Props>
         <Prop label="Canal"><code>{b.canal}</code></Prop>
         <Prop label="Transacciones en el bloque">{b.transacciones}</Prop>
@@ -74,15 +76,16 @@ function vencimientoPorDefecto() {
 // A la ficha se llega desde el mapa, la tabla de Activos o la Auditoría:
 // "volver" lleva a ese lugar. Sin origen conocido (link directo) va al mapa.
 const ORIGENES: Record<string, string> = {
-  '/red': 'volver al mapa',
-  '/mapa': 'volver al mapa',
-  '/operacion/activos': 'volver a Activos',
-  '/operacion/auditoria': 'volver a Auditoría',
+  '/red': 'Volver al mapa',
+  '/mapa': 'Volver al mapa',
+  '/operacion/activos': 'Volver a Activos',
+  '/operacion/auditoria': 'Volver a Auditoría',
+  '/': 'Volver a Auditoría',
 }
 
 type Resultado =
   | { ok: true; accion: string; etiqueta: string; data: { decision?: string; reason?: string } }
-  | { ok: false; etiqueta: string; error: string }
+  | { ok: false; accion: string; etiqueta: string; error: string }
 
 interface Props_ {
   id: string
@@ -111,7 +114,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
       setResultado({ ok: true, accion, etiqueta, data })
       onDone?.()
     } catch (err) {
-      setResultado({ ok: false, etiqueta, error: msgError(err) })
+      setResultado({ ok: false, accion, etiqueta, error: msgError(err) })
     } finally {
       setOcupado(null)
     }
@@ -134,7 +137,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
   const anterior = rutaAnterior()
   const origen = anterior && ORIGENES[anterior] ? anterior : '/red'
   const volver = (
-    <Button variant="outline" size="sm" className="shrink-0 rounded-full" onClick={() => irA(origen)}>
+    <Button variant="outline" size="sm" className="shrink-0" onClick={() => irA(origen)}>
       <ArrowLeft className="size-3.5" /> {ORIGENES[origen]}
     </Button>
   )
@@ -198,7 +201,13 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
     resourceTypes: [],
   }))
 
-  const pedirAcceso = () => correr('pedir', 'CheckAccess', () =>
+  const FALLO: Record<string, string> = {
+    pedir: 'No se pudo evaluar el pedido de acceso',
+    ceder: 'No se pudo otorgar el consentimiento',
+    revocar: 'No se pudo revocar el consentimiento',
+  }
+
+  const pedirAcceso = () => correr('pedir', 'Pedido de acceso', () =>
     api<object>('/check-access', { org: solicitanteValido, fhirResourceID: id }))
 
   return (
@@ -206,10 +215,10 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
       <Panel
         title={
           <div className="flex flex-col gap-1">
-            <h2 className="font-head text-[15px] font-semibold leading-none">{activo.FhirResourceID}</h2>
+            <h2 className="text-base font-semibold leading-tight">{activo.FhirResourceID}</h2>
             <Hint>
               {activo.ResourceType} · emitido por{' '}
-              <strong className="text-primary">{emisor.label}</strong>
+              <strong className="font-semibold text-foreground">{emisor.label}</strong>
             </Hint>
           </div>
         }
@@ -239,22 +248,40 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           {emisorActivo && orgDestino && (
             <div className="flex flex-wrap items-end gap-2.5 border-l pl-5 max-sm:border-l-0 max-sm:pl-0">
               <Label className={cn(labelCls, 'min-w-48')}>
-                Ceder a
+                Otorgar consentimiento a
                 <Dropdown
                   value={destinoValido}
                   onChange={setDestino}
                   disabled={!!ocupado || destinatarias.length < 2}
                   options={destinatarias.map((c) => ({ value: c.key, label: c.label }))}
-                  ariaLabel="Ceder a"
+                  ariaLabel="Otorgar consentimiento a"
                 />
               </Label>
               {cedido ? (
-                <Button variant="destructive" disabled={!!ocupado} onClick={revocar}>
+                // La revocación va con lista vacía: revoca TODO lo cedido a esa
+                // institución sobre el paciente, no solo este tipo. El botón y
+                // la confirmación lo dicen con los tipos que se pierden.
+                <Confirmar
+                  disabled={!!ocupado}
+                  titulo={`¿Revocar el consentimiento a ${orgDestino.label}?`}
+                  descripcion={
+                    <>
+                      <p>
+                        {orgDestino.label} pierde el acceso a <strong className="text-foreground">todos</strong> los
+                        documentos de este paciente que emitió {emisor.label}, no solo a este {activo.ResourceType}. Tipos que pierde:
+                      </p>
+                      <p className="font-medium text-foreground">{consentDestino?.ResourceTypes?.join(', ') || 'todos los tipos'}</p>
+                      <p>La revocación queda registrada en el ledger. Para volver a dar acceso hay que otorgar un consentimiento nuevo.</p>
+                    </>
+                  }
+                  confirmar="Revocar consentimiento"
+                  onConfirm={revocar}
+                >
                   {ocupado === 'revocar' ? 'Revocando…' : 'Revocar consentimiento'}
-                </Button>
+                </Confirmar>
               ) : (
                 <Button variant="outline" disabled={!!ocupado} onClick={ceder}>
-                  {ocupado === 'ceder' ? 'Cediendo…' : `Ceder ${activo.ResourceType} por un año (firma ${emisor.label})`}
+                  {ocupado === 'ceder' ? 'Otorgando…' : 'Otorgar por un año'}
                 </Button>
               )}
             </div>
@@ -262,7 +289,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
 
           {!emisorActivo && (
             <Hint>
-              {emisor.label} está dada de baja: sin su identidad no se puede ceder ni revocar este documento.
+              {emisor.label} está dada de baja. Sin su firma no se pueden otorgar ni revocar consentimientos sobre este documento.
             </Hint>
           )}
 
@@ -271,25 +298,36 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           )}
         </div>
 
+        {/* aria-live: el veredicto y el resultado de ceder/revocar se anuncian
+            al lector de pantalla, no solo se pintan. */}
+        <div aria-live="polite" className="flex flex-col gap-2.5 empty:hidden">
         {resultado && !resultado.ok && (
-          <Result kind="error"><strong>{resultado.etiqueta} falló</strong>: {resultado.error}</Result>
+          <Result kind="error"><strong>{FALLO[resultado.accion] ?? 'No se pudo completar la operación'}.</strong> {resultado.error}</Result>
         )}
         {resultado?.ok && resultado.accion === 'pedir' && (
           <div
             className={cn(
-              'rounded-lg border p-4 text-center text-[26px] font-extrabold',
-              resultado.data.decision === 'PERMIT'
-                ? 'border-permit bg-teal-tint text-permit'
-                : 'border-deny bg-deny-tint text-deny-ink',
+              'flex flex-col gap-1 rounded-lg border px-4 py-3.5',
+              resultado.data.decision === 'PERMIT' ? 'border-verifica bg-verifica-tint' : 'border-alerta bg-alerta-tint',
             )}
           >
-            {resultado.data.decision}
-            {resultado.data.reason && <span className="mt-1 block text-sm font-normal"> — {resultado.data.reason}</span>}
+            <div className="flex items-center gap-2.5 text-xl font-semibold">
+              <span
+                aria-hidden="true"
+                className={cn('size-3 flex-none rounded-full', resultado.data.decision === 'PERMIT' ? 'bg-verifica' : 'bg-alerta')}
+              />
+              {resultado.data.decision === 'PERMIT' ? 'Acceso permitido' : 'Acceso denegado'}
+              <span className="text-[13px] font-normal text-muted-foreground">
+                Pidió {quienPide?.label}
+              </span>
+            </div>
+            {resultado.data.reason && <div className="text-sm">{resultado.data.reason}</div>}
           </div>
         )}
         {resultado?.ok && resultado.accion !== 'pedir' && (
-          <Result kind="ok"><strong>{resultado.etiqueta}</strong> — ya se ve en el historial.</Result>
+          <Result kind="ok"><strong>{resultado.etiqueta}.</strong> Ya figura en el historial.</Result>
         )}
+        </div>
 
         {/* Los hashes son largos y no se abrevian: en una vista de auditoría el
             valor completo es el punto. Se parten donde entren. */}
@@ -298,8 +336,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           <Prop label="Emitido"><span title={activo.Timestamp}>{fmtFecha(activo.Timestamp)}</span></Prop>
           <Prop label="Paciente"><Hash>{activo.PatientIDHash}</Hash></Prop>
           <Prop label="CID en IPFS"><Hash>{activo.IpfsCid}</Hash></Prop>
-          <Prop label="Contenido">cifrado AES-256-GCM, fuera del ledger</Prop>
-          <Prop label="Bloque de emisión"><span className="text-muted-foreground">no disponible</span></Prop>
+          <Prop label="Contenido">Cifrado (AES-256-GCM) en IPFS, fuera del ledger</Prop>
         </Props>
       </Panel>
 
@@ -313,8 +350,8 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
         action={
           <Hint>
             {cargandoHistorial
-              ? 'cargando…'
-              : `${entradas} ${entradas === 1 ? 'entrada' : 'entradas'} sobre este documento`}
+              ? 'Cargando…'
+              : `${entradas} ${entradas === 1 ? 'movimiento' : 'movimientos'}`}
           </Hint>
         }
       >
@@ -328,15 +365,15 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
             const vencido = new Date(c.Expiry) <= new Date()
             const estado = c.Revoked ? 'revocado' : vencido ? 'vencido' : 'vigente'
             return (
-              <li key={`c:${c.GrantedToOrg}`} className="rounded-[10px] border px-3.5 py-3">
+              <li key={`c:${c.GrantedToOrg}`} className="rounded-lg border px-3.5 py-3">
                 <div className="mb-1 flex flex-wrap items-center gap-2.5">
-                  <Badge tone={estado === 'vigente' ? 'permit' : estado === 'revocado' ? 'deny' : 'warn'}>{estado}</Badge>
+                  <Badge tone={estado === 'vigente' ? 'permit' : 'neutral'}>{estado}</Badge>
                   <strong>Consentimiento</strong>
                   <span className="text-muted-foreground">otorgado a</span>
-                  <strong className="text-primary">{para.label}</strong>
+                  <strong>{para.label}</strong>
                 </div>
                 <div className="text-muted-foreground">
-                  {c.ResourceTypes?.length ? c.ResourceTypes.join(', ') : 'sin tipos'}
+                  {c.ResourceTypes?.length ? c.ResourceTypes.join(', ') : 'Sin tipos vigentes'}
                   {' · vence '}{fmtDia(c.Expiry)}
                 </div>
               </li>
@@ -346,15 +383,15 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           {accesos.map((l) => {
             const quien = orgByMsp(l.RequesterOrg)
             return (
-              <li key={l.TxID} className="rounded-[10px] border px-3.5 py-3">
+              <li key={l.TxID} className="rounded-lg border px-3.5 py-3">
                 <div className="mb-1 flex flex-wrap items-center gap-2.5">
-                  <Badge tone={l.Decision === 'PERMIT' ? 'permit' : 'deny'}>{l.Decision}</Badge>
-                  <strong className="text-primary">{quien.label}</strong>
+                  <Badge tone={l.Decision === 'PERMIT' ? 'permit' : 'deny'}>{l.Decision === 'PERMIT' ? 'permitido' : 'denegado'}</Badge>
+                  <strong>{quien.label}</strong>
                   <span className="text-muted-foreground">pidió acceso</span>
                   <span className="text-muted-foreground" title={l.Timestamp}>{fmtFecha(l.Timestamp)}</span>
                 </div>
                 {l.Reason && <div className="text-muted-foreground">{l.Reason}</div>}
-                <div className="text-muted-foreground">tx <Hash>{l.TxID}</Hash></div>
+                <div className="text-muted-foreground">Transacción <Hash>{l.TxID}</Hash></div>
                 <Bloque txId={l.TxID} channel={l._channel} />
               </li>
             )

@@ -170,7 +170,7 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
         'CID en IPFS': a.IpfsCid,
         'Emitido por': nombreOrg(a.OwnerOrg),
         Emitido: fmtFecha(a.Timestamp),
-        Contenido: 'AES-256-GCM en IPFS (off-chain); la cadena solo ancla el CID',
+        Contenido: 'Cifrado (AES-256-GCM) en IPFS. El ledger solo guarda el CID.',
       },
     });
 

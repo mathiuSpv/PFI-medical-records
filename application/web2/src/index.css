@@ -1,50 +1,45 @@
+/* Consola Medambar. Sigue la identidad del informe (secciones/negocio/marca.tex
+   y su maqueta imagenes/marca/medambar-aplicacion.svg): fondo niebla, azul
+   institucional para la jerarquía y el texto, verde verificación para lo
+   permitido y ámbar SOLO para el acceso denegado. Nada de
+   color decorativo, degradés ni brillos: la marca tiene que leerse confiable e
+   institucional, no cripto.
+
+   Contraste (medido): texto #1F3A5F 11.5:1 sobre blanco y 10.7:1 sobre niebla;
+   secundario #5B6770 5.8:1 / 5.4:1; verde de texto #1E7268 5.7:1; rojo de
+   acciones destructivas #B42318 6.6:1; borde de controles #7D8A95 3.5:1
+   (WCAG 1.4.11). El ámbar (2.2:1) y el verde de marca (3.3:1) no van como texto:
+   marcan el estado con un punto y la palabra va en el color de texto. */
 @import "tailwindcss";
-
-/* Dashboard PFI — claro. Blanco y celeste: el contexto de uso es una oficina de
-   clínica con luz de día, mostrando la pantalla a una dirección médica o a un
-   comité.
-
-   Estrategia de color contenida: los neutros tintan hacia el azul de marca y el
-   color saturado se reserva para tres cosas — identidad de cada institución,
-   acción primaria y estado (PERMIT / DENY / baja). Nada de color decorativo.
-
-   Contraste: todos los colores de texto pasan 4.5:1 sobre su fondo, incluidos
-   los "muted" de 11-12 px y los placeholders. El ámbar NUNCA va como texto
-   (2.2:1): solo relleno y acentos. */
 @import "tw-animate-css";
-@import "@fontsource-variable/sora";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/manrope/wght.css";
 
-/* Tema oscuro Medámbar. Primario: ámbar #E6A817; su complementario, el azul
-   (~222°), va a la institución 1 y a lo informativo; el teal, al estado
-   favorable. Fondo negro con degradé hacia el ámbar y neutros tintados cálidos.
-   La barra superior es oscura, con "Med" en blanco y "ámbar" en dorado.
-
-   Contraste (medido): foreground 15.9:1 sobre --card, muted-foreground 7.1:1,
-   primary 8.8:1 y texto sobre primary 8.8:1; borde de controles 3.7:1
-   (WCAG 1.4.11). Con fondo oscuro el ámbar sí puede ir como texto. */
+/* Los dark: de shadcn solo aplican bajo .dark, que la consola no usa: el tema
+   claro no cambia con la preferencia del sistema. */
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --radius: 0.625rem;
-  --background: #0b0a07;          /* lienzo de la topología y superficies hundidas */
-  --foreground: #f3ede0;
-  --card: #15130e;
-  --card-foreground: #f3ede0;
-  --popover: #1e1b14;
-  --popover-foreground: #f3ede0;
-  --primary: #e6a817;             /* acción primaria, foco, selección */
-  --primary-foreground: #1a1200;
-  --secondary: #1e1b14;
-  --secondary-foreground: #f3ede0;
-  --muted: #1e1b14;               /* superficies embebidas: feed, filas de historial */
-  --muted-foreground: #ab9f86;
-  --accent: rgba(230, 168, 23, 0.14); /* hover / opción activa */
-  --accent-foreground: #f3ede0;
-  --destructive: #ff6b7a;
-  --border: #2f2a1f;
-  --input: #7a6f58;               /* borde de controles */
-  --ring: #e6a817;
+  --background: #f4f7f9;          /* niebla: fondo de pantalla y lienzo del grafo */
+  --foreground: #1f3a5f;          /* azul institucional */
+  --card: #ffffff;
+  --card-foreground: #1f3a5f;
+  --popover: #ffffff;
+  --popover-foreground: #1f3a5f;
+  --primary: #1f3a5f;             /* acción primaria y selección */
+  --primary-foreground: #ffffff;
+  --secondary: #eef2f5;
+  --secondary-foreground: #1f3a5f;
+  --muted: #f4f7f9;               /* superficies embebidas: feed, historial */
+  --muted-foreground: #5b6770;    /* gris pizarra */
+  --accent: #eaf0f5;              /* hover / opción activa */
+  --accent-foreground: #1f3a5f;
+  --destructive: #b42318;         /* solo acciones destructivas (baja, revocar) */
+  --border: #d5dce2;
+  --input: #7d8a95;               /* borde de controles */
+  --ring: #1f3a5f;
 }
 
 @theme inline {
@@ -72,35 +67,26 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Colores propios de Medámbar que shadcn no tiene: estados, barra y diagrama. */
+/* Colores propios de Medambar que shadcn no tiene: estados, barra y diagrama. */
 @theme {
-  --color-field: #0f0d09;         /* fondo de inputs y selects */
-  --color-amber: #e6a817;
-  --color-amber-tint: rgba(230, 168, 23, 0.10);
-  --color-line: #6e6450;          /* trazos del diagrama */
-  --color-activo: #7d8aa0;        /* nodo "activo" del grafo */
-  --color-org1: #8fb0ff;          /* Clínica Genérica 1 (azul, complementario del ámbar) */
-  --color-org2: #4fd1b5;          /* Clínica Genérica 2 */
-  --color-permit: #4fd1b5;
-  --color-permit-bg: rgba(79, 209, 181, 0.16);
-  --color-teal-tint: rgba(79, 209, 181, 0.10);
-  --color-deny-ink: #ff6b7a;
-  --color-deny-bg: rgba(255, 107, 122, 0.16);
-  --color-deny-tint: rgba(255, 107, 122, 0.12);
-  --color-warn-ink: #f0b84a;
-  --color-warn-bg: rgba(240, 184, 74, 0.16);
-  /* Barra superior oscura: "Med" blanco + "ámbar" en el ámbar de marca, borde
-     ámbar al pie. */
-  --color-bar-from: #1a1710;
-  --color-bar-to: #0f0d09;
-  --color-bar-ink: #ffffff;       /* "Med" y solapa activa: 18:1 */
-  --color-bar-muted: #c9bfa8;     /* solapas en reposo: 10:1 sobre la barra */
-  --color-brand-text: #e6a817;    /* "ámbar" del wordmark: 8.4:1 */
+  --color-field: #ffffff;         /* fondo de inputs y selects */
+  --color-line: #8795a1;          /* trazos del diagrama */
+  --color-activo: #b8c6d4;        /* nodo "activo" del grafo */
+  --color-verifica: #2a9d8f;      /* verde verificación: puntos de estado, nodos */
+  --color-verifica-ink: #1e7268;  /* el mismo verde, oscurecido para texto */
+  --color-verifica-tint: #e6f4f2;
+  --color-alerta: #e9a23b;        /* ámbar alerta: solo acceso denegado */
+  --color-alerta-ink: #8c5a0b;
+  --color-alerta-tint: #fdf3e3;
+  --color-neutro: #8795a1;        /* baja, revocado, vencido, caído, sin registro */
+  --color-destructive-tint: #fdecea;
+  /* Barra superior liviana: blanca con una línea fina al pie. */
+  --color-bar: #ffffff;
+  --color-bar-ink: #1f3a5f;       /* solapa activa: 11.5:1 */
+  --color-bar-muted: #5b6770;     /* solapas en reposo: 5.8:1 */
 
-  --shadow-bar: 0 2px 12px rgba(0, 0, 0, 0.45);
-
-  --font-head: 'Sora Variable', 'Segoe UI', system-ui, sans-serif;
-  --font-body: Calibri, 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-logo: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Fira Code', Menlo, monospace;
 }
 
@@ -108,18 +94,21 @@
   * { border-color: var(--border); outline-color: color-mix(in oklab, var(--ring) 50%, transparent); }
   body {
     min-height: 100vh;
-    background: #000 linear-gradient(165deg, #000 0%, #070604 38%, #2a1e04 72%, #5e440c 100%) fixed;
+    background: var(--background);
     color: var(--foreground);
     font: 14px/1.5 var(--font-body);
+    font-feature-settings: 'cv11', 'ss01';
   }
-  h1, h2, h3 { font-family: var(--font-head); letter-spacing: -0.01em; }
+  h1, h2, h3 { letter-spacing: -0.011em; }
+  /* Cifras alineadas en tablas, fechas y números de bloque. */
+  table, time, dd { font-variant-numeric: tabular-nums; }
   code { font-family: var(--font-mono); font-size: 12px; }
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
 
   /* Superficies que dibuja el navegador: selección, cursor y scrollbars toman
      la paleta en vez del azul y el gris del sistema. */
-  ::selection { background: rgba(230, 168, 23, 0.35); color: var(--foreground); }
-  html { scrollbar-color: var(--input) transparent; }
+  ::selection { background: #c9d6e2; color: var(--foreground); }
+  html { scrollbar-color: #b8c6d4 transparent; }
   input, textarea { caret-color: var(--primary); }
 
   /* shadcn ya dibuja su anillo de foco en botones e inputs; acá solo lo que

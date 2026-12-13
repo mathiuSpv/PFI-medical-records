@@ -4,8 +4,12 @@
 // se importan directo de components/ui.
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert } from '@/components/ui/alert'
-import { Badge as ShadBadge } from '@/components/ui/badge'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { TableCell, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
@@ -31,7 +35,7 @@ export function Panel({ title, action, expanded = false, className, children, ..
     >
       {(title || action) && (
         <CardHeader className="flex items-center justify-between gap-2.5 px-4 max-sm:px-3">
-          {typeof title === 'string' ? <CardTitle className="font-head text-[15px]">{title}</CardTitle> : title}
+          {typeof title === 'string' ? <h2 className="text-base font-semibold leading-tight">{title}</h2> : title}
           {action}
         </CardHeader>
       )}
@@ -46,23 +50,31 @@ export const Hint = ({ className, ...rest }: ComponentProps<'span'>) => (
 
 // ---- Estados ----
 
-type Tone = 'permit' | 'deny' | 'warn'
+// Como en la maqueta de la marca: el estado es un punto de color y una palabra
+// al lado, en el color de texto. El verde marca lo permitido, el ámbar solo lo
+// denegado y el gris todo lo demás (baja, revocado, vencido, caído). El color
+// nunca va solo: la palabra dice lo mismo.
+export type Tone = 'permit' | 'deny' | 'neutral'
 
-const BADGE: Record<Tone, string> = {
-  permit: 'bg-permit-bg text-permit',
-  deny: 'bg-deny-bg text-deny-ink',
-  warn: 'bg-warn-bg text-warn-ink',
+const PUNTO: Record<Tone, string> = {
+  permit: 'bg-verifica',
+  deny: 'bg-alerta',
+  neutral: 'bg-neutro',
 }
 
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
+  const texto = typeof children === 'string' ? children.charAt(0).toUpperCase() + children.slice(1) : children
   return (
-    <ShadBadge className={cn('px-2.5 text-[11px] font-bold uppercase', BADGE[tone])}>{children}</ShadBadge>
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium">
+      <span aria-hidden="true" className={cn('size-2 flex-none rounded-full', PUNTO[tone])} />
+      {texto}
+    </span>
   )
 }
 
 const RESULT = {
-  ok: 'border-permit bg-teal-tint text-permit',
-  error: 'border-destructive bg-deny-tint text-deny-ink',
+  ok: 'border-verifica bg-verifica-tint text-foreground',
+  error: 'border-destructive bg-destructive-tint text-destructive',
   pending: 'border-transparent bg-transparent text-muted-foreground',
 }
 
@@ -72,12 +84,57 @@ export function Result({ kind, className, ...rest }: ComponentProps<'div'> & { k
 }
 
 export const ErrorText = ({ children }: { children: ReactNode }) => (
-  <div className="text-xs text-deny-ink">{children}</div>
+  <div className="text-xs text-destructive">{children}</div>
 )
 
-// Nombre de una institución: en el ámbar de marca, igual para todas.
+// Nombre de una institución: en el color de texto, con peso. El color queda
+// para el estado.
 export function OrgName({ children }: { children: ReactNode }) {
-  return <span className="whitespace-nowrap font-semibold text-primary">{children}</span>
+  return <span className="whitespace-nowrap font-semibold">{children}</span>
+}
+
+// ---- Acciones destructivas ----
+
+// Botón que pide confirmación antes de correr: la baja de una institución y la
+// revocación de consentimientos son transacciones en el ledger, sin deshacer.
+// El diálogo nombra a quién afecta y qué pasa, y el botón de confirmar repite
+// la acción en vez de decir "Aceptar".
+interface ConfirmarProps {
+  children: ReactNode
+  titulo: ReactNode
+  descripcion: ReactNode
+  confirmar: string
+  onConfirm: () => void
+  disabled?: boolean
+  title?: string
+  size?: 'default' | 'sm'
+}
+
+export function Confirmar({ children, titulo, descripcion, confirmar, onConfirm, disabled, title, size }: ConfirmarProps) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="destructive" size={size} disabled={disabled} title={title}>{children}</Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{titulo}</AlertDialogTitle>
+          <AlertDialogDescription asChild>
+            <div className="flex flex-col gap-2">{descripcion}</div>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            className={buttonVariants({ variant: 'destructiveSolid' })}
+            onClick={onConfirm}
+          >
+            {confirmar}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
 }
 
 // ---- Tablas ----
@@ -89,12 +146,20 @@ export const EmptyRow = ({ cols, children }: { cols: number; children: ReactNode
 )
 
 // Encabezado de columna en versión compacta, como el de las tablas del dashboard.
-export const thCls = 'h-8 px-2 text-[11px] font-bold uppercase tracking-[0.05em] text-muted-foreground'
-export const tdCls = 'px-2 py-[7px] align-top whitespace-normal'
+export const thCls = 'h-9 px-2 text-xs font-medium text-muted-foreground'
+export const tdCls = 'px-2 py-[7px] align-top whitespace-normal break-words'
+
+// Anchos de columna fijos. Con table-layout: fixed el navegador no reparte el
+// ancho según el contenido, así que filtrar o refrescar no mueve las columnas.
+// null = columna flexible: se lleva lo que sobra. La tabla lleva además un
+// min-w para que en pantallas angostas se deslice en vez de apretarse.
+export const Columnas = ({ anchos }: { anchos: (string | null)[] }) => (
+  <colgroup>{anchos.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
+)
 
 // ---- Formularios ----
 
-export const labelCls = 'flex flex-col items-stretch gap-1 text-[12.5px] font-semibold tracking-[0.01em] text-muted-foreground'
+export const labelCls = 'flex flex-col items-stretch gap-1.5 text-[13px] font-medium text-muted-foreground'
 
 // Lista de propiedades (dt/dd). `layout` las apila (col), las reparte en
 // columnas (grid) o en columnas más anchas (wide).
@@ -108,7 +173,7 @@ export function Props({ layout = 'col', children }: { layout?: keyof typeof PROP
   return (
     <dl
       className={cn(
-        'mb-3 mt-2 [&_dd]:mt-0.5 [&_dd]:break-words [&_dd]:text-[13px] [&_dt]:text-[11px] [&_dt]:uppercase [&_dt]:tracking-[0.05em] [&_dt]:text-muted-foreground',
+        'mb-3 mt-2 [&_dd]:mt-0.5 [&_dd]:break-words [&_dd]:text-[13px] [&_dt]:text-xs [&_dt]:text-muted-foreground',
         PROPS_LAYOUT[layout],
       )}
     >
@@ -126,4 +191,4 @@ export const Prop = ({ label, children }: { label: string; children: ReactNode }
 
 // Enlace al detalle de un activo desde tablas y listas.
 export const enlaceActivo =
-  'underline decoration-border underline-offset-4 transition-colors hover:text-primary hover:decoration-primary'
+  'underline decoration-[#b8c6d4] underline-offset-4 transition-colors hover:decoration-primary'

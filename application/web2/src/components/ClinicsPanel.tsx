@@ -17,16 +17,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
-import { Badge, Hint, OrgName, Panel, Result, labelCls, tdCls, thCls } from '../ui'
+import { Badge, Columnas, Confirmar, Hint, OrgName, Panel, Result, labelCls, tdCls, thCls } from '../ui'
 import Dropdown from './Dropdown'
 
 function EstadoBadge({ estado }: { estado?: string }) {
-  if (!estado) return <Badge tone="warn">sin registro</Badge>
+  // El ámbar queda solo para "denegado" (marca.tex): sin registro y baja van en
+  // gris, y la palabra dice cuál es.
+  if (!estado) return <Badge tone="neutral">sin registro</Badge>
   const activa = estado === 'activa' || estado === 'ACTIVA'
-  return <Badge tone={activa ? 'permit' : 'deny'}>{activa ? 'activa' : 'baja'}</Badge>
+  return <Badge tone={activa ? 'permit' : 'neutral'}>{activa ? 'activa' : 'baja'}</Badge>
 }
 
-const LOG_COLOR: Record<string, string> = { ok: 'font-semibold text-permit', error: 'font-semibold text-deny-ink' }
+const LOG_COLOR: Record<string, string> = { ok: 'font-semibold text-verifica-ink', error: 'font-semibold text-destructive' }
 
 interface Props {
   clinics: ClinicView[]
@@ -68,7 +70,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
     clinics.filter((c) => c.activa && c.jurisdiccion).map((c) => c.jurisdiccion as string),
   )]
 
-  const alta = () => correr(`alta:${key}`, async () => {
+  const alta = () => correr(`Dando de alta a ${nombre.trim() || key.trim()}`, async () => {
     await api('/clinics', {
       key: key.trim(),
       nombre: nombre.trim(),
@@ -81,16 +83,17 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
 
   // El motivo lo pone el backend por default: la baja se decide con el botón y
   // el porqué no se pedía en ningún flujo real, era un campo libre de más.
-  const baja = (c: ClinicView) => correr(`baja:${c.key}`, () => api(`/clinics/${c.key}/baja`, {}))
+  const baja = (c: ClinicView) => correr(`Dando de baja a ${c.label}`, () => api(`/clinics/${c.key}/baja`, {}))
 
   const activas = clinics.filter((c) => c.activa).length
 
   return (
-    <Panel title="Instituciones del bus">
-      <Table>
+    <Panel title="Instituciones">
+      <Table className="min-w-[1050px] table-fixed">
+        <Columnas anchos={[null, '160px', '90px', '140px', '170px', '120px', '140px']} />
         <TableHeader>
           <TableRow>
-            {['Institución', 'MSP ID', 'Peer', 'Registro local', 'On-chain', 'Nodo', ''].map((h, i) => (
+            {['Institución', 'MSP ID', 'Puerto', 'Registro local', 'En el ledger', 'Nodo', ''].map((h, i) => (
               <TableHead key={i} className={thCls}>{h}</TableHead>
             ))}
           </TableRow>
@@ -112,18 +115,30 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
                   {c.onChain?.motivoBaja && <div><Hint>{c.onChain.motivoBaja}</Hint></div>}
                 </TableCell>
                 <TableCell className={tenue}>
-                  {c.peerOk ? <Badge tone="permit">up</Badge> : <Badge tone="deny">down</Badge>}
+                  {c.peerOk ? <Badge tone="permit">en línea</Badge> : <Badge tone="neutral">caído</Badge>}
                 </TableCell>
-                <TableCell className={cn(tenue, 'w-px whitespace-nowrap')}>
+                <TableCell className={cn(tenue, 'whitespace-nowrap')}>
                   {c.activa && (
-                    <Button
-                      variant="destructive" size="sm"
+                    <Confirmar
+                      size="sm"
                       disabled={!!busy || activas < 2}
-                      title={activas < 2 ? 'No se puede dar de baja la última clínica activa' : undefined}
-                      onClick={() => baja(c)}
+                      title={activas < 2 ? 'No se puede dar de baja a la última institución activa' : undefined}
+                      titulo={`¿Dar de baja a ${c.label}?`}
+                      descripcion={
+                        <>
+                          <p>
+                            Sale de <code>canal-nacional</code>
+                            {c.privateChannel && <> y de <code>{c.privateChannel}</code></>}
+                            . No va a poder emitir documentos, otorgar consentimientos ni pedir acceso. Lo que ya registró sigue en el ledger.
+                          </p>
+                          <p>La red tarda entre 30 y 40 segundos en reconfigurarse. La baja no se puede deshacer desde la consola.</p>
+                        </>
+                      }
+                      confirmar={`Dar de baja a ${c.label}`}
+                      onConfirm={() => baja(c)}
                     >
-                      Dar de baja
-                    </Button>
+                      Dar de baja<span className="sr-only"> a {c.label}</span>
+                    </Confirmar>
                   )}
                 </TableCell>
               </TableRow>
@@ -132,15 +147,15 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
         </TableBody>
       </Table>
 
-      <h3 className="mt-5 text-sm font-semibold">Nueva institución</h3>
+      <h3 className="mt-6 text-sm font-semibold">Nueva institución</h3>
       <div className="mt-2.5 grid grid-cols-[repeat(3,minmax(0,1fr))_auto] items-end gap-2.5 border-t pt-3.5 max-[700px]:grid-cols-1">
         <Label className={labelCls}>
           Identificador
-          <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="p.ej. rosario" spellCheck={false} />
+          <Input value={key} onChange={(e) => setKey(e.target.value)} placeholder="p. ej. rosario" spellCheck={false} />
         </Label>
         <Label className={labelCls}>
           Nombre de la institución
-          <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="p.ej. Hospital Rosario" />
+          <Input value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="p. ej. Hospital Rosario" />
         </Label>
         <Label className={labelCls}>
           Jurisdicción
@@ -148,7 +163,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
             value={jurisdiccion}
             onChange={setJurisdiccion}
             options={[
-              { value: '', label: 'Sólo canal nacional' },
+              { value: '', label: 'Solo el canal nacional' },
               ...jurisdicciones.map((j) => ({ value: j, label: nombreJurisdiccion(j) })),
             ]}
             ariaLabel="Jurisdicción"
@@ -159,7 +174,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
         </Button>
       </div>
 
-      {busy && <Result kind="pending">Operación en curso ({busy}) — tarda ~30-40 s…</Result>}
+      {busy && <Result kind="pending">{busy}… La red tarda entre 30 y 40 segundos en reconfigurarse.</Result>}
       {error && <Result kind="error">{error}</Result>}
 
       {progreso.length > 0 && (

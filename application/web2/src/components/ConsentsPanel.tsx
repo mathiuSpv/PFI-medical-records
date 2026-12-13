@@ -6,11 +6,13 @@ import { api, fmtDia, fmtFecha, msgError, orgByMsp, shortHash, useFetch } from '
 import type { Consent, ConsentHistoryEntry } from '../types'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Badge, EmptyRow, ErrorText, OrgName, Panel, Result, tdCls, thCls } from '../ui'
+import { Badge, Columnas, EmptyRow, ErrorText, OrgName, Panel, Result, tdCls, thCls } from '../ui'
+import type { Tone } from '../ui'
 
-function estado(c: Consent): { label: string; tone: 'permit' | 'deny' | 'warn' } {
-  if (c.Revoked) return { label: 'revocado', tone: 'deny' }
-  if (new Date(c.Expiry) <= new Date()) return { label: 'vencido', tone: 'warn' }
+// Revocado y vencido no son errores: es un consentimiento que ya no rige (gris).
+function estado(c: Consent): { label: string; tone: Tone } {
+  if (c.Revoked) return { label: 'revocado', tone: 'neutral' }
+  if (new Date(c.Expiry) <= new Date()) return { label: 'vencido', tone: 'neutral' }
   return { label: 'vigente', tone: 'permit' }
 }
 
@@ -41,10 +43,11 @@ export default function ConsentsPanel({ tick }: { tick: number }) {
   return (
     <Panel title="Consentimientos">
       {error && <Result kind="error">{error}</Result>}
-      <Table>
+      <Table className="min-w-[1000px] table-fixed">
+        <Columnas anchos={['140px', null, null, null, '120px', '120px', '140px']} />
         <TableHeader>
           <TableRow>
-            {['Paciente (ref)', 'Otorgado por', 'Otorgado a', 'Tipos de recurso', 'Vence', 'Estado', ''].map((h, i) => (
+            {['Paciente (hash)', 'Otorgado por', 'Otorgado a', 'Tipos de recurso', 'Vence', 'Estado', ''].map((h, i) => (
               <TableHead key={i} className={thCls}>{h}</TableHead>
             ))}
           </TableRow>
@@ -64,9 +67,9 @@ export default function ConsentsPanel({ tick }: { tick: number }) {
                   <TableCell className={tdCls}>{c.ResourceTypes.length ? c.ResourceTypes.join(', ') : '—'}</TableCell>
                   <TableCell className={`${tdCls} text-muted-foreground`} title={c.Expiry}>{fmtDia(c.Expiry)}</TableCell>
                   <TableCell className={tdCls}><Badge tone={st.tone}>{st.label}</Badge></TableCell>
-                  <TableCell className={`${tdCls} w-px whitespace-nowrap`}>
+                  <TableCell className={`${tdCls} whitespace-nowrap`}>
                     <Button variant="link" size="sm" className="h-auto p-0" aria-expanded={openKey === key} onClick={() => toggleHistory(c)}>
-                      {openKey === key ? 'ocultar historial' : 'historial'}
+                      {openKey === key ? 'Ocultar historial' : 'Ver historial'}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -79,7 +82,7 @@ export default function ConsentsPanel({ tick }: { tick: number }) {
                         <ol className="my-1.5 flex list-decimal flex-col gap-1 pl-5 text-[12.5px]">
                           {history.map((h) => (
                             <li key={h.TxID}>
-                              <span className="text-muted-foreground" title={h.Timestamp}>{fmtFecha(h.Timestamp)}</span> — {h.Consent?.Revoked ? 'revocación' : 'otorgamiento'}:
+                              <span className="text-muted-foreground" title={h.Timestamp}>{fmtFecha(h.Timestamp)}</span> · {h.Consent?.Revoked ? 'Revocación' : 'Otorgamiento'}:
                               {' '}{h.Consent?.ResourceTypes?.length ? h.Consent.ResourceTypes.join(', ') : 'sin tipos vigentes'}
                               {' '}<code className="text-muted-foreground" title={h.TxID}>tx {shortHash(h.TxID, 8)}</code>
                             </li>
@@ -92,10 +95,10 @@ export default function ConsentsPanel({ tick }: { tick: number }) {
               </Fragment>
             )
           })}
-          {!consents && !error && <EmptyRow cols={7}>Leyendo el ledger…</EmptyRow>}
+          {!consents && !error && <EmptyRow cols={7}>Cargando…</EmptyRow>}
           {consents?.length === 0 && (
             <EmptyRow cols={7}>
-              Sin consentimientos: se otorgan desde Operación › Acciones o desde la ficha de un activo.
+              Todavía no hay consentimientos. Se otorgan desde Acciones o desde la ficha de un activo.
             </EmptyRow>
           )}
         </TableBody>
