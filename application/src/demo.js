@@ -1,27 +1,16 @@
-// Flujo completo de punta a punta (paso 5), en un solo proceso por
-// simplicidad de demo — en un despliegue real cada organización corre su
-// propia instancia de esta capa de aplicación, sin acceso al material
-// criptográfico de la otra. Acá simulamos ambos lados a la vez porque, en
-// este entorno de desarrollo local, tenemos acceso de archivo a las dos.
+// Flujo de punta a punta (paso 5) en un solo proceso: en local hay acceso al
+// material criptográfico de ambas orgs; en un despliegue real cada org corre
+// su propia instancia.
 //
-//   1. Genérica 1 cifra un recurso FHIR de ejemplo (AES-256-GCM) y lo
-//      sube a IPFS.
-//   2. Genérica 1 invoca EmitAsset con el CID (el chaincode nunca ve el
-//      payload ni la clave).
-//   3. Genérica 1 empieza a escuchar eventos de chaincode (así reacciona
-//      a un PERMIT sobre sus propios recursos).
-//   4. "Solicitud de acceso": Genérica 2 le pide a Genérica 1 acceso al
-//      tipo de recurso del paciente — en esta etapa es un paso fuera del
-//      ledger (una llamada, un mail), no hay función de chaincode para
-//      "pedir"; queda representado como un log.
+//   1. Genérica 1 cifra un recurso FHIR (AES-256-GCM) y lo sube a IPFS.
+//   2. Genérica 1 invoca EmitAsset con el CID.
+//   3. Genérica 1 escucha eventos de chaincode.
+//   4. Genérica 2 solicita acceso fuera del ledger (solo log).
 //   5. Genérica 1 otorga el consentimiento (GrantConsent).
-//   6. Genérica 2 pide acceso on-chain (CheckAccess) -> PERMIT.
-//   7. El evento AccessPermitted le llega a Genérica 1 con el
-//      certificado X.509 de Genérica 2 adentro.
-//   8. Genérica 1 envuelve la clave AES del recurso para ese
-//      certificado y "entrega" la clave — acá el log simulado, en vez de
-//      un envío real por HTTP/mTLS entre orgs (eso queda para una etapa
-//      futura, ver PLAN.md).
+//   6. Genérica 2 invoca CheckAccess -> PERMIT.
+//   7. Genérica 1 recibe AccessPermitted con el certificado de Genérica 2.
+//   8. Genérica 1 envuelve la clave AES para ese certificado; la entrega es un
+//      log simulado (ver PLAN.md).
 'use strict';
 
 const fs = require('node:fs/promises');
@@ -53,8 +42,7 @@ async function main() {
   const generica1 = await newGatewayForOrg('generica1');
   const generica2 = await newGatewayForOrg('generica2');
 
-  // "keystore" del prototipo: mapa en memoria de claves AES por recurso.
-  // Fuera de alcance en esta etapa: HSM / gestión de claves persistente.
+  // Claves AES por recurso en memoria; sin HSM ni persistencia en esta etapa.
   const keyStore = new Map();
 
   try {
@@ -69,7 +57,6 @@ async function main() {
     const cid = await uploadToIPFS(blob, 'observation-001.enc');
     console.log(`[${generica1.mspId}] Recurso cifrado subido a IPFS. CID=${cid}`);
 
-    // Verificación de punta a punta del pipeline cifrar->IPFS->descifrar.
     const downloaded = await downloadFromIPFS(cid);
     const roundtrip = decryptResource(downloaded, aesKey);
     assert.deepEqual(roundtrip, resource);
@@ -77,17 +64,15 @@ async function main() {
 
     const fhirResourceID = `obs-${Date.now()}`;
     const resourceType = 'Observation';
-    // Referencia opaca del paciente: HMAC con la clave de red, no un hash
-    // pelado — ver patient.js para por qué el SHA-256 directo no alcanzaba.
+    // HMAC con la clave de red (ver patient.js).
     const patientIDHash = patientRef('paciente-demo-001');
-    // Indexado por recurso: dos activos del mismo tipo y paciente ya no se pisan.
     keyStore.set(fhirResourceID, aesKey);
 
     // --- 2) EmitAsset: metadatos públicos en canal-nacional ---------------
     await scContract.submitTransaction('EmitAsset', fhirResourceID, resourceType, cid, patientIDHash);
     console.log(`[${generica1.mspId}] EmitAsset OK (fhirResourceID=${fhirResourceID})`);
 
-    // --- 3) Genérica 1 escucha eventos sobre sus propios recursos -------
+    // --- 3) Genérica 1 escucha eventos sobre sus recursos ----------------
     const { events, done: listenerDone } = await listenForEvents(scNetwork, (event, payload) => {
       if (event.eventName !== 'AccessPermitted') return;
       if (payload.FhirResourceID !== fhirResourceID) return;
@@ -121,14 +106,13 @@ async function main() {
     console.log(`[${generica1.mspId}] GrantConsent OK (${generica2.mspId}, ${resourceType}, 1 año)`);
 
     // --- 6) CheckAccess (on-chain, ABAC) -------------------------------------
-    // Va por recurso puntual: el tipo y el paciente los deriva el chaincode del
-    // activo, así que el solicitante no puede declararlos a conveniencia.
+    // El chaincode deriva tipo y paciente del activo; el solicitante no los declara.
     const decisionBytes = await mtContract.submitTransaction('CheckAccess', fhirResourceID);
     const decision = Buffer.from(decisionBytes).toString('utf8');
     console.log(`[${generica2.mspId}] CheckAccess -> ${decision}`);
     assert.equal(decision, 'PERMIT');
 
-    // Darle un respiro al listener asincrónico para procesar el evento.
+    // Espera a que el listener procese el evento.
     await sleep(2000);
 
     events.close();

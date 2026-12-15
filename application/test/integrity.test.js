@@ -1,9 +1,5 @@
-// Verificación de integridad contra la referencia anclada en la cadena.
-//
-// La función se prueba con un cálculo de CID inyectado y no contra un nodo IPFS
-// real: lo que hay que verificar es la lógica de contraste, es decir, qué
-// discrepancias detecta y cuáles deja pasar. Que el CID se calcule bien es
-// responsabilidad del nodo, y por eso se le pide a él (ver src/ipfs.js).
+// Verificación de integridad contra el CID anclado, con un cálculo de CID
+// inyectado en lugar de un nodo IPFS.
 'use strict';
 
 const test = require('node:test');
@@ -14,9 +10,7 @@ const { verifyAgainstLedger, IntegrityError } = require('../src/integrity');
 const CID_REGISTRADO = 'QmReferenciaAnclada';
 const CONTENIDO = Buffer.from('blob cifrado del recurso');
 
-// Calculador de CID de prueba: devuelve el CID registrado para el contenido
-// original y uno distinto para cualquier otro, que es el comportamiento que
-// tendría el nodo ante contenido alterado.
+// Devuelve el CID registrado solo para el contenido original.
 const calculador = async (buf) =>
   (buf.equals(CONTENIDO) ? CID_REGISTRADO : 'QmContenidoDistinto');
 
@@ -38,8 +32,7 @@ test('acepta el contenido que corresponde a la referencia anclada', async () => 
 });
 
 test('rechaza un contenido alterado aunque la referencia sea la correcta', async () => {
-  // Es el caso que el cifrado autenticado no cubre: un blob distinto, pero
-  // válido, descifraría sin error si nadie contrasta el CID.
+  // Caso que GCM no cubre: un blob distinto pero válido descifra sin error.
   await assert.rejects(
     () => verifyAgainstLedger({
       asset: activo,
@@ -58,8 +51,7 @@ test('rechaza un contenido alterado aunque la referencia sea la correcta', async
 });
 
 test('rechaza una referencia local que no es la registrada en la cadena', async () => {
-  // Protege contra una entrega adulterada en el servidor: el contenido podría
-  // ser legítimo, pero sería el de otro activo.
+  // Entrega adulterada: contenido legítimo, pero de otro activo.
   await assert.rejects(
     () => verifyAgainstLedger({
       asset: activo,
@@ -77,8 +69,6 @@ test('rechaza una referencia local que no es la registrada en la cadena', async 
 });
 
 test('la discrepancia de referencia se detecta antes de recalcular', async () => {
-  // Si el CID local ya no es el del ledger, no tiene sentido gastar el cálculo:
-  // la verificación tiene que cortar ahí.
   let llamadas = 0;
   await assert.rejects(
     () => verifyAgainstLedger({
@@ -103,9 +93,7 @@ test('rechaza un activo que no existe o no tiene CID anclado', async () => {
 });
 
 test('sin CID local se verifica igual contra el del ledger', async () => {
-  // La verificación bajo demanda descarga por el CID del ledger, así que no
-  // hay un CID local distinto que contrastar: la primera mitad no aplica y la
-  // segunda sigue siendo obligatoria.
+  // Verificación bajo demanda: se descarga por el CID del ledger y solo se recalcula.
   const ok = await verifyAgainstLedger({
     asset: activo, cidUsado: null, blob: CONTENIDO, computeCID: calculador,
   });

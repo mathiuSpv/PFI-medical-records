@@ -1,12 +1,5 @@
-// Regla de ruteo de la topología jerárquica de canales.
-//
-// Es la pieza del nivel jurisdiccional que tiene lógica propia, y la que
-// distingue esta topología de un bus plano: sin ella todo el tráfico interno de
-// cada provincia saldría al canal nacional sin necesidad.
-//
-// Las pruebas trabajan sobre un registro de clínicas de prueba, no sobre el de
-// la red: config.js lo lee de network/organizations/clinics.json, que sólo
-// existe después de un `./network.sh up`.
+// Regla de ruteo de la topología jerárquica de canales, sobre un registro de
+// clínicas de prueba (el real solo existe tras `./network.sh up`).
 'use strict';
 
 const test = require('node:test');
@@ -15,8 +8,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-// Registro de prueba: dos provincias, una con dos instituciones (para el caso
-// intrajurisdiccional) y otra con una, más una dada de baja.
+// Dos provincias (una con dos instituciones) y una clínica dada de baja.
 const REGISTRO = {
   clinics: [
     {
@@ -50,8 +42,7 @@ const REGISTRO = {
   ],
 };
 
-// config.js resuelve la ruta del registro relativa a su propia ubicación, así
-// que se escribe el archivo donde lo espera y se restaura al terminar.
+// config.js usa una ruta fija: se escribe ahí y se restaura al terminar.
 const CLINICS_FILE = path.resolve(__dirname, '..', '..', 'network', 'organizations', 'clinics.json');
 let previo = null;
 

@@ -1,13 +1,6 @@
-// Configuración de las clínicas y del canal/chaincode.
-//
-// Las orgs ya no están escritas acá: salen de network/organizations/clinics.json,
-// el registro que crea `network.sh up` y que actualizan los scripts de alta y
-// baja. Se relee cuando cambia el mtime del archivo, así una clínica dada de
-// alta en caliente aparece sin reiniciar el backend.
-//
-// Los paths de material criptográfico apuntan a network/organizations, que
-// genera `network/network.sh up` — hace falta la red arriba antes de correr
-// esta app.
+// Configuración de clínicas, canales y chaincode.
+// Las orgs salen de network/organizations/clinics.json (lo crea `network.sh up`);
+// se relee al cambiar el mtime para tomar altas en caliente sin reiniciar.
 'use strict';
 
 const fs = require('node:fs');
@@ -16,17 +9,15 @@ const path = require('node:path');
 const NETWORK_HOME = path.resolve(__dirname, '..', '..', 'network');
 const CLINICS_FILE = path.join(NETWORK_HOME, 'organizations', 'clinics.json');
 
-// Canal del nivel nacional. Sólo transporta lo que cruza un límite provincial;
-// el intercambio dentro de una jurisdicción se resuelve en el canal de esa
-// provincia (ver channelForOrgs).
+// Canal nacional: solo transporta lo que cruza un límite provincial (ver channelForOrgs).
 const NATIONAL_CHANNEL = 'canal-nacional';
-// Alias histórico: buena parte del BFF y de la UI lo importan con este nombre.
+// Alias: el BFF y la UI lo importan con este nombre.
 const CHANNEL_NAME = NATIONAL_CHANNEL;
 const CHAINCODE_NAME = 'consent';
 
 let cache = { mtimeMs: 0, clinics: [] };
 
-// loadClinics devuelve el registro completo (activas y dadas de baja).
+// Devuelve el registro completo (activas y dadas de baja).
 function loadClinics() {
   let stat;
   try {
@@ -50,9 +41,8 @@ function toOrg(clinic) {
     nombre: clinic.nombre,
     mspId: clinic.mspId,
     domain: clinic.domain,
-    // El cliente corre fuera de la red docker: llega a los peers por el puerto
-    // publicado en localhost, pero el certificado TLS está emitido para el
-    // hostname interno — de ahí el override del target name en connect.js.
+    // El cliente corre fuera de docker; el certificado TLS es del hostname
+    // interno, por eso connect.js sobrescribe el target name.
     peerEndpoint: `127.0.0.1:${clinic.peerPort}`,
     peerHostAlias: `peer0.${clinic.domain}`,
     operationsPort: clinic.operationsPort,
@@ -63,8 +53,7 @@ function toOrg(clinic) {
   };
 }
 
-// getOrgs() -> { <key>: org } solo con las clínicas activas: son las únicas con
-// las que se puede operar (una dada de baja no tiene peer ni membresía).
+// { <key>: org } solo con clínicas activas: una dada de baja no tiene peer ni membresía.
 function getOrgs() {
   return Object.fromEntries(
     loadClinics()
@@ -73,34 +62,23 @@ function getOrgs() {
   );
 }
 
-// getAllOrgs() incluye las dadas de baja, para poder mostrarlas en la UI.
+// Incluye las dadas de baja, para mostrarlas en la UI.
 function getAllOrgs() {
   return Object.fromEntries(loadClinics().map((c) => [c.key, toOrg(c)]));
 }
 
-// getChannels() -> los tres niveles: el nacional, uno por jurisdicción con al
-// menos una clínica activa, y la bitácora privada de cada clínica.
-// Convención de nombres de canal (tres clases, no colisionan):
-//   - Nacional:    canal-nacional (único).
-//   - Provincial:  canal-<jurisdiccion>  (p.ej. canal-caba, canal-buenos-aires).
-//   - Privado:     la bitácora interna de cada institución.
-// Dos esquemas históricos para el privado: las dos clínicas iniciales usan
-// canal-generica-1 / canal-generica-2 (con número y guion, definidos a mano en
-// network.sh/configtx), y las clínicas dadas de alta en caliente usan
-// canal-<key> sin número (derivado en addOrg.sh). La diferencia es cosmética —
-// nunca colisionan porque <key> es único y las dos iniciales son fijas— y es a lo
-// que apunta la devolución del 50% ("no coinciden los números de canales"):
-// unificar el esquema de las dos iniciales a canal-<key> implica recrear sus
-// canales en el orderer, así que queda para la tarea de topología dinámica, no
-// acá.
+// Canales de los tres niveles: canal-nacional, canal-<jurisdiccion> por cada
+// provincia con clínicas activas, y el canal privado de cada clínica.
+// Las dos clínicas iniciales usan canal-generica-1/2 (fijos en configtx) y las
+// dadas de alta en caliente canal-<key> (addOrg.sh). No colisionan; unificarlos
+// requiere recrear canales en el orderer (devolución del 50%).
 function getChannels() {
   const orgs = Object.values(getOrgs());
   const jurisdiccionales = [...new Set(orgs.map((o) => o.jurisdictionChannel).filter(Boolean))];
   return [NATIONAL_CHANNEL, ...jurisdiccionales, ...orgs.map((o) => o.privateChannel)];
 }
 
-// jurisdictionChannels() -> { <jurisdicción>: { channel, orgs[] } }, derivado
-// del registro. Lo usa la UI para mostrar la topología por niveles.
+// { <jurisdicción>: { channel, orgs[] } } para la vista de topología de la UI.
 function jurisdictionChannels() {
   const out = {};
   for (const org of Object.values(getOrgs())) {
@@ -111,28 +89,12 @@ function jurisdictionChannels() {
   return out;
 }
 
-// channelForOrgs(a, b) -> el canal por el que debe resolverse un intercambio
-// entre dos instituciones.
-//
-// Esta es la regla de ruteo de la topología jerárquica: si ambas pertenecen a
-// la misma jurisdicción, el intercambio se resuelve en el canal de esa
-// provincia y no sale de ella; si pertenecen a jurisdicciones distintas, cruza
-// un límite provincial y le corresponde el canal nacional. Una sola institución
-// (emisión, consulta propia) opera en su canal jurisdiccional.
-//
-// Que el nacional sea el caso por defecto y no el único es lo que distingue
-// esta topología de un bus plano: sin la regla, todo el tráfico interno de cada
-// provincia quedaría expuesto al resto del país sin necesidad.
-//
-// El estado de Fabric es por canal: un consentimiento otorgado en canal-caba no
-// existe en canal-nacional, y una transacción no puede abarcar dos canales. Por
-// eso el ascenso entre niveles no lo hace el chaincode (no hay cross-channel
-// invoke) sino el BFF como una segunda transacción: el activo nace en el canal
-// de su provincia (actions.emitAsset → este canal) y su REFERENCIA se publica
-// en el nacional cuando un consentimiento cruza una frontera
-// (actions.grantConsent → PublishAssetRef). Las lecturas unen nacional +
-// provinciales y de-duplican (server/readmodel.js). Esta función es la única
-// fuente de la decisión de ruteo y está cubierta por topology.test.js.
+// Canal en el que se resuelve un intercambio entre dos instituciones: misma
+// jurisdicción -> canal provincial; distintas -> canal nacional. Una sola
+// institución opera en su canal jurisdiccional.
+// Fabric no permite transacciones entre canales: el BFF publica la referencia
+// del activo en el nacional como segunda transacción (actions.grantConsent) y
+// las lecturas unen y de-duplican (server/readmodel.js).
 function channelForOrgs(orgKeyA, orgKeyB) {
   const orgs = getOrgs();
   const a = orgs[orgKeyA];
@@ -151,9 +113,7 @@ function orgKeyForMsp(mspId) {
   return Object.values(getAllOrgs()).find((o) => o.mspId === mspId)?.key;
 }
 
-// paths(orgKey) resuelve los archivos de identidad de User1 de esa org
-// (el usuario "de aplicación", no el Admin de canal) dentro de
-// network/organizations/peerOrganizations/<domain>.
+// Rutas de identidad de User1 de la org (usuario de aplicación, no el Admin).
 function paths(orgKey) {
   const org = getAllOrgs()[orgKey];
   if (!org) {

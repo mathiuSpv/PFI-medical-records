@@ -1,6 +1,4 @@
-// Cifrado del payload: el AAD liga el blob a la identidad del activo, así un
-// ciphertext ajeno (otro id/tipo/paciente) no desenvuelve limpio aunque su CID
-// coincidiera. Un tag que no verifica sale como AuthenticationError tipado.
+// Cifrado del payload con AAD ligado al activo; un tag inválido lanza AuthenticationError.
 'use strict';
 
 const { test } = require('node:test');

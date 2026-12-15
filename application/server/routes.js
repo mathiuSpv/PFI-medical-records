@@ -1,10 +1,5 @@
-// Rutas REST del BFF. Toda respuesta es JSON; los errores de chaincode/red
-// salen como 500 { error } — la UI los muestra tal cual (los mensajes del
-// chaincode ya son descriptivos, p.ej. "solo X puede revocar...").
-//
-// Es una factory y no un router suelto porque el alta y la baja de clínicas
-// tardan ~40 s y van informando su progreso por SSE: necesitan el broadcast
-// del hub que vive en index.js.
+// Rutas REST del BFF. Errores como { error } con err.status o 500.
+// Recibe broadcast para que el alta y la baja de clínicas informen su avance por SSE.
 'use strict';
 
 const express = require('express');
@@ -25,9 +20,7 @@ const wrap = (handler) => async (req, res) => {
     res.json(await handler(req));
   } catch (err) {
     const message = err.details?.[0]?.message || err.message || String(err);
-    // Un recurso no conforme no es un fallo del bus sino una entrada rechazada:
-    // sale como 422 con el detalle de qué elemento falló, para que el emisor
-    // pueda corregirlo. El resto sigue saliendo como 500.
+    // Recurso no conforme: 422 con el reporte de conformidad.
     const status = Number.isInteger(err.status) ? err.status : 500;
     const body = { error: message };
     if (err.report) body.conformance = err.report;
@@ -38,8 +31,7 @@ const wrap = (handler) => async (req, res) => {
 module.exports = function buildRoutes(broadcast) {
   const router = express.Router();
 
-  // Sin org explícita se usa la primera clínica activa: ya no se puede asumir
-  // que 'generica1' existe, porque podría estar dada de baja.
+  // Sin org explícita, la primera clínica activa.
   const orgOrDefault = (req) => req.query.org || req.body?.org || defaultOrgKey();
 
   router.get('/status', wrap(() => health.nodesStatus()));
@@ -52,9 +44,7 @@ module.exports = function buildRoutes(broadcast) {
   router.get('/clinics/:mspId/history', wrap((req) =>
     evaluateJSON(orgOrDefault(req), 'GetClinicHistory', req.params.mspId)));
 
-  // Lecturas agregadas: unen el canal nacional con cada provincial y de-duplican
-  // (readmodel.js), porque con la topología jerárquica el índice ya no vive en
-  // un solo canal. Cada ítem trae _channel con su canal de origen.
+  // Lecturas agregadas de todos los canales (readmodel.js); cada ítem trae _channel.
   router.get('/assets', wrap(() => readmodel.allAssets()));
   router.get('/consents', wrap(() => readmodel.allConsents()));
   router.get('/access-logs', wrap(() => readmodel.allAccessLogs()));
@@ -63,8 +53,6 @@ module.exports = function buildRoutes(broadcast) {
     return evaluateJSON(orgOrDefault(req), 'GetConsentHistory', patientIDHash, grantedToOrg);
   }));
 
-  // Cabecera del bloque que contiene una transacción: es lo que permite ver en
-  // qué bloque quedó asentado un acceso, y no solo su TxID.
   router.get('/blocks/by-tx/:txId', wrap((req) =>
     blocks.blockByTxId(orgOrDefault(req), req.params.txId, req.query.channel)));
 
@@ -76,41 +64,29 @@ module.exports = function buildRoutes(broadcast) {
   router.post('/check-access', wrap((req) => actions.checkAccess(req.body)));
   router.post('/deliveries/:id/decrypt', wrap((req) => keys.decryptDelivery(req.params.id, req.body.org)));
 
-  // Verificación de identidad simulada (RENAPER mock): informativa, no
-  // condiciona ninguna transacción del chaincode.
-  // Verificación de integridad bajo demanda: descarga el contenido del activo,
-  // recalcula su CID y lo contrasta con el anclado en la cadena. Sirve para
-  // ejercitar la propiedad sin tener que pasar por una entrega de clave.
+  // Verificación de integridad de un activo sin pasar por una entrega de clave.
   router.post('/assets/:id/verify-integrity', wrap((req) =>
     keys.verifyAssetIntegrity(req.params.id, orgOrDefault(req))));
 
-  // Auditoría de integridad de TODOS los activos (bajo demanda): recalcula el
-  // CID de cada blob y lo contrasta con el anclado en la cadena.
   router.get('/integrity/audit', wrap(() => keys.auditIntegrity()));
 
-  // Topología de canales por nivel: el tablero la usa para mostrar la
-  // estructura federal de la red en lugar de una lista plana de canales.
   router.get('/topology', wrap(() => ({
     nacional: NATIONAL_CHANNEL,
     jurisdicciones: jurisdictionChannels(),
     canales: getChannels(),
   })));
 
-  // Canal por el que corresponde resolver un intercambio entre dos
-  // instituciones: el de la provincia si comparten jurisdicción, el nacional
-  // si la cruzan.
   router.get('/topology/channel-for', wrap((req) =>
     ({ channel: channelForOrgs(req.query.a, req.query.b) })));
 
-  // Valida un recurso sin emitirlo. Sirve al tablero para mostrar el
-  // resultado de la capa de conformidad y a la batería de pruebas para
-  // medir aceptación y rechazo sin tocar la red ni IPFS.
+  // Valida un recurso sin emitirlo ni tocar la red ni IPFS.
   router.post('/conformance/validate', wrap((req) =>
     conformance.validateResource(req.body?.resourceType, req.body?.resource)));
   router.get('/conformance/profiles', wrap(() => ({
     resourceTypes: conformance.supportedResourceTypes(),
   })));
 
+  // Simulación de RENAPER: informativa, no condiciona transacciones.
   router.post('/renaper/validar', wrap((req) => renaper.validar(req.body?.dni)));
 
   return router;

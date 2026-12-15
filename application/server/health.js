@@ -1,5 +1,4 @@
-// Estado de la infraestructura: sondas a los endpoints de operaciones de los
-// nodos y altura de cada canal.
+// Estado de la infraestructura: salud de los nodos y altura de cada canal.
 'use strict';
 
 const { common } = require('@hyperledger/fabric-protos');
@@ -37,10 +36,8 @@ async function nodesStatus() {
   };
 }
 
-// channelsStatus consulta la altura de cada canal vía qscc GetChainInfo con
-// la identidad de la org indicada. Los canales privados ajenos fallan en el
-// peer (no es miembro) → se reportan como sinAcceso: el aislamiento del
-// diseño, visible en la UI.
+// Altura de cada canal vía qscc GetChainInfo. Los canales de los que la org no
+// es miembro se reportan como sinAcceso.
 async function channelsStatus(orgKey) {
   const { gateway } = await getConn(orgKey);
   const out = [];

@@ -1,13 +1,6 @@
-// Suscripción a los eventos de chaincode y el puente entre esos eventos y las
-// dos cosas que el dashboard necesita: el feed en vivo y la entrega automática
-// de clave ante cada PERMIT.
-//
-// Con la topología jerárquica una suscripción al nacional NO alcanza: un acceso
-// entre dos clínicas de la misma provincia se resuelve en su canal provincial y
-// su evento AccessPermitted sólo se ve ahí. Por eso se escucha el nacional y
-// cada canal provincial. Como cada transacción vive en un solo canal, no hay
-// doble entrega. Los eventos de clínica (RegisterClinic corre en TODOS los
-// canales al desplegar) se manejan sólo en el nacional para no duplicarlos.
+// Eventos de chaincode: feed en vivo por SSE y entrega de clave ante cada PERMIT.
+// Se escucha el nacional y cada canal provincial, porque un acceso dentro de
+// una provincia solo emite su evento en ese canal.
 'use strict';
 
 const { listenForEvents } = require('../src/events');
@@ -18,8 +11,7 @@ const { deliverKeyFor } = require('./keys');
 
 function manejarEvento(broadcast, channel) {
   return (event, payload) => {
-    // Alta y baja de instituciones: sólo en el nacional (el evento se emite en
-    // cada canal donde corre RegisterClinic; se maneja una vez para no duplicar).
+    // Se emiten en todos los canales; se procesan solo en el nacional para no duplicar.
     if (event.eventName === 'ClinicRegistered' || event.eventName === 'ClinicDeactivated') {
       if (channel !== NATIONAL_CHANNEL) return;
       broadcast({
@@ -49,16 +41,12 @@ function manejarEvento(broadcast, channel) {
       channel,
     });
 
-    // Si tenemos la clave de ese recurso y quien pide no es la org dueña, se
-    // envuelve para su certificado y se registra la entrega.
     const delivery = deliverKeyFor(payload);
     if (delivery) broadcast({ type: 'key-delivery', delivery });
   };
 }
 
-// listenOnChannel suscribe un canal con reintentos: al boot del server la red
-// puede no estar levantada todavía. La caché de conexiones desaloja sola un
-// intento fallido, así que basta reintentar getConn.
+// Reintenta porque al arrancar el server la red puede no estar levantada.
 async function listenOnChannel(broadcast, { channel, orgKey }) {
   const maxAttempts = 30;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -75,8 +63,7 @@ async function listenOnChannel(broadcast, { channel, orgKey }) {
   console.error(`[fabric] El listener de '${channel}' no pudo arrancar; ¿está la red levantada?`);
 }
 
-// startEventListener suscribe el nacional y cada canal provincial, cada uno con
-// su propio org miembro (channelReaders), en paralelo.
+// Cada canal se escucha con una org miembro (channelReaders).
 async function startEventListener(broadcast) {
   const readers = channelReaders();
   await Promise.all(readers.map((r) => listenOnChannel(broadcast, r)));

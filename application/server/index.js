@@ -1,7 +1,5 @@
-// BFF del dashboard web (paso extra post-etapa-1): expone por REST + SSE la
-// capa de aplicación del paso 5 para que el frontend React (application/web)
-// pueda operar la red sin hablar gRPC. Requiere la red Fabric + IPFS
-// levantados (network/network.sh). Puerto 3001 (env PORT para cambiarlo).
+// BFF del dashboard: expone la capa de aplicación por REST + SSE.
+// Requiere Fabric + IPFS levantados (network/network.sh). Puerto 3001 (env PORT).
 'use strict';
 
 const express = require('express');
@@ -35,8 +33,7 @@ app.get('/api/events', (req, res) => {
   req.on('close', () => sseClients.delete(res));
 });
 
-// Heartbeat: mantiene vivas las conexiones SSE a través de proxies (Vite,
-// port-forward de VS Code) que cierran streams inactivos.
+// Heartbeat para proxies (Vite, port-forward de VS Code) que cierran streams inactivos.
 setInterval(() => {
   for (const res of sseClients) {
     res.write(': ping\n\n');
@@ -44,8 +41,7 @@ setInterval(() => {
 }, 15000).unref();
 
 // --- REST --------------------------------------------------------------------
-// El router recibe broadcast: el alta y la baja de clínicas informan su avance
-// por SSE mientras corren.
+// broadcast: el alta y la baja de clínicas informan su avance por SSE.
 app.use('/api', buildRoutes(broadcast));
 
 app.listen(PORT, async () => {
@@ -59,9 +55,7 @@ app.listen(PORT, async () => {
   }
   void startEventListener(broadcast);
 
-  // Auditoría periódica de integridad (opt-in por env, en ms): barre todos los
-  // activos y avisa por consola si alguno no coincide con su CID anclado. Apagada
-  // por defecto para no pegarle a IPFS sin pedirlo.
+  // Auditoría periódica de integridad, desactivada por defecto (PFI_AUDIT_INTERVAL_MS).
   const auditMs = Number(process.env.PFI_AUDIT_INTERVAL_MS || 0);
   if (auditMs > 0) {
     console.log(`[server] auditoría de integridad periódica cada ${auditMs} ms`);
