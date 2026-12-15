@@ -1,12 +1,5 @@
-// Auditoría de accesos: cada CheckAccess (PERMIT o DENY) queda en el ledger
-// con su motivo y con el recurso puntual que se pidió — nada se evalúa sin
-// dejar rastro, y el rastro dice CUÁL recurso, no solo de qué tipo era.
-//
-// Es la portada de la consola: el informe (marca.tex) presenta el registro de
-// accesos como la pantalla principal del producto, y esta vista sigue su
-// maqueta (imagenes/marca/medambar-aplicacion.svg): título y frase de confianza
-// fuera de la tabla, columnas Fecha · Institución · Recurso · Resultado, y el
-// resultado como punto + palabra, con el motivo al lado cuando se deniega.
+// Cada CheckAccess (PERMIT o DENY) queda en el ledger con su motivo y el
+// recurso pedido. Maqueta: imagenes/marca/medambar-aplicacion.svg.
 import { useState } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
@@ -22,9 +15,8 @@ const COLUMNAS = ['Fecha y hora', 'Institución solicitante', 'Recurso FHIR', 'R
 const ANCHOS = ['175px', '210px', '210px', null, '130px', '120px']
 const td = 'px-3 py-3 align-top whitespace-normal break-words'
 
-// Como en la maqueta: "Permitido" o "Denegado: motivo", con el punto delante.
-// El motivo de un permitido queda en el title (casi siempre "consentimiento
-// vigente" y repetirlo en cada fila es ruido).
+// El motivo de un permitido va solo en el title: casi siempre es
+// "consentimiento vigente".
 function Resultado({ log }: { log: AccessLog }) {
   const permitido = log.Decision === 'PERMIT'
   return (
@@ -56,8 +48,7 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
   const delSolicitante = sorted?.filter((l) => !institucion || l.RequesterOrg === institucion) ?? null
   const visibles = delSolicitante?.filter((l) => filtro === 'todas' || l.Decision === filtro) ?? null
 
-  // Los conteos respetan el filtro de institución, así los tres botones suman
-  // lo que se está mirando.
+  // Los conteos respetan el filtro de institución.
   const cuenta = {
     todas: delSolicitante?.length ?? 0,
     PERMIT: delSolicitante?.filter((l) => l.Decision === 'PERMIT').length ?? 0,
@@ -76,7 +67,7 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
   const vacio = !sorted
     ? (error ? null : 'Cargando…')
     : sorted.length === 0
-      ? 'Todavía no hay pedidos de acceso. Se registran cuando una institución pide acceso desde la ficha de un activo.'
+      ? 'Todavía no hay pedidos de acceso. Se piden desde la ficha de un activo.'
       : visibles?.length === 0
         ? 'Ningún pedido coincide con los filtros.'
         : null
@@ -89,7 +80,7 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
             Auditoría de accesos
           </h2>
           <p className="mt-1.5 text-[15px] text-pretty text-muted-foreground">
-            Cada pedido de acceso queda firmado en el ledger y no se puede modificar.
+            Pedidos de acceso registrados en el ledger. No se pueden modificar.
           </p>
         </div>
 
@@ -129,7 +120,6 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
       <Panel className="py-2">
         {error && <Result kind="error">{error}</Result>}
 
-        {/* Escritorio: la tabla de la maqueta. */}
         <Table className="min-w-[1000px] table-fixed max-sm:hidden">
           <Columnas anchos={ANCHOS} />
           <TableHeader>
@@ -152,8 +142,7 @@ export default function AccessLogPanel({ tick }: { tick: number }) {
           </TableBody>
         </Table>
 
-        {/* Celular: una tabla de seis columnas no entra; cada evaluación es un
-            ítem con el resultado primero. */}
+        {/* En celular la tabla de seis columnas no entra: se muestra como lista. */}
         <ol className="m-0 hidden list-none flex-col p-0 max-sm:flex">
           {visibles?.map((l) => (
             <li key={l.TxID} className="flex flex-col gap-1 border-b py-3 last:border-b-0">

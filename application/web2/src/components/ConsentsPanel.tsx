@@ -1,6 +1,5 @@
-// Consentimientos: estado actual + historial de versiones del ledger
-// (GetHistoryForKey) expandible por fila — cada grant/revoke queda como una
-// versión separada e inmutable.
+// Estado actual e historial de versiones (GetHistoryForKey) por fila: cada
+// grant/revoke es una versión inmutable.
 import { Fragment, useState } from 'react'
 import { api, fmtDia, fmtFecha, msgError, orgByMsp, shortHash, useFetch } from '../api'
 import type { Consent, ConsentHistoryEntry } from '../types'
@@ -9,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge, Columnas, EmptyRow, ErrorText, OrgName, Panel, Result, tdCls, thCls } from '../ui'
 import type { Tone } from '../ui'
 
-// Revocado y vencido no son errores: es un consentimiento que ya no rige (gris).
+// Revocado y vencido no son errores: se muestran en gris.
 function estado(c: Consent): { label: string; tone: Tone } {
   if (c.Revoked) return { label: 'revocado', tone: 'neutral' }
   if (new Date(c.Expiry) <= new Date()) return { label: 'vencido', tone: 'neutral' }

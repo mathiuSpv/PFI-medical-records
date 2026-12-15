@@ -1,33 +1,8 @@
-// Capa de validación de conformidad: el control que un recurso HL7 FHIR R4
-// debe superar ANTES de convertirse en activo médico digital.
-//
-// Por qué va antes y no después. El ledger garantiza que un registro no se
-// altere una vez emitido. Esa garantía es ciega al contenido: protege con la
-// misma fuerza un dato correcto y uno que ya era incorrecto en origen, y le da
-// a ambos el mismo sello criptográfico de autenticidad institucional. Un
-// receptor que verifica el CID y la firma concluye «esto es exactamente lo que
-// la clínica A emitió», que es verdad, y no «esto es un dato clínico
-// utilizable», que es lo que necesita. Validar en la emisión es lo único que
-// cierra esa brecha, porque después de emitido ya no hay dónde corregir sin
-// romper la inmutabilidad.
-//
-// Qué valida, en los tres planos que el Proyecto declara:
-//
-//   1. Estructura     el recurso declara el resourceType correcto y los
-//                     elementos que el perfil exige están presentes y son del
-//                     tipo esperado.
-//   2. Cardinalidades min..max de cada elemento, incluidos los grupos [x] de
-//                     FHIR, donde exactamente uno de los miembros puede estar
-//                     presente.
-//   3. Binding        los campos codificados usan un código del ValueSet al
-//                     que el perfil los liga. Con strength 'required' un código
-//                     fuera de la lista invalida el recurso; con 'preferred'
-//                     sólo advierte, como en el estándar.
-//
-// Alcance: valida contra la tabla de fhir-profiles.js, no contra el conjunto
-// completo de StructureDefinitions de HL7. Un tipo de recurso que no esté en
-// esa tabla se rechaza por desconocido en lugar de aceptarse sin control: el
-// bus no puede dar por bueno lo que no sabe verificar.
+// Validación de conformidad FHIR R4 previa a la emisión del activo: una vez
+// anclado en el ledger no se puede corregir sin romper la inmutabilidad.
+// Valida estructura, cardinalidades (incluidos grupos [x]) y binding
+// ('required' rechaza, 'preferred' advierte) contra la tabla de
+// fhir-profiles.js. Un tipo sin perfil se rechaza.
 'use strict';
 
 const { PROFILES } = require('./fhir-profiles');
@@ -39,30 +14,22 @@ function issue(severity, code, path, message) {
   return { severity, code, path, message };
 }
 
-// dateTime de FHIR R4 (regex del estándar): año obligatorio, y mes/día/hora
-// opcionales pero bien formados. Date.parse aceptaba "2026" o "July 15"; esto
-// no. Cubre también 'date'/'instant' (subconjuntos de esta forma).
+// Regex de dateTime de FHIR R4; cubre también date e instant.
+// No se usa Date.parse porque acepta formas como "July 15".
 const FHIR_DATETIME = /^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)(-(0[1-9]|1[0-2])(-(0[0-9]|[1-2][0-9]|3[0-1])(T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\.[0-9]+)?(Z|[+-]((0[0-9]|1[0-3]):[0-5][0-9]|14:00)))?)?)?$/;
 
-// Referencia literal "Tipo/id": el tipo es un nombre de recurso y el id un
-// token acotado del estándar. Descarta un reference mal armado (sin barra, con
-// espacios) que la forma "es-string" dejaba pasar.
+// Referencia literal "Tipo/id" con el id acotado según el estándar.
 const FHIR_REFERENCE = /^[A-Za-z]+\/[A-Za-z0-9.-]{1,64}$/;
 
-// Unidades de medida. No se valida la gramática UCUM completa (es enorme): se
-// contrasta contra un conjunto de unidades clínicas conocidas (binding débil,
-// warning) y se exige coherencia cuando el propio recurso declara system UCUM.
+// No se valida la gramática UCUM completa: una unidad fuera de este conjunto
+// solo genera advertencia.
 const UCUM_SYSTEM = 'http://unitsofmeasure.org';
 const UCUM_CONOCIDAS = new Set([
   'mm[Hg]', 'mmHg', 'mg', 'g', 'kg', 'mL', 'L', '/min', 'bpm',
   'mmol/L', 'mg/dL', 'cm', 'm', 'Cel', '%', '1', 'U/L', 'ng/mL', '10*3/uL',
 ]);
 
-// --- Comprobación de tipos ---
-// Distingue lo que los perfiles (y los miembros [x]) necesitan. CodeableConcept
-// y Reference se validan por forma + contenido mínimo: alcanza para detectar el
-// error que importa, un string pelado o una referencia mal armada donde el
-// estándar pide estructura.
+// CodeableConcept y Reference se validan solo por forma y contenido mínimo.
 function typeMatches(type, value) {
   const isObject = value !== null && typeof value === 'object' && !Array.isArray(value);
   switch (type) {
@@ -81,13 +48,12 @@ function typeMatches(type, value) {
     case 'dateTime':
       return typeof value === 'string' && FHIR_DATETIME.test(value);
     case 'Quantity':
-      // Lo que lo distingue de un objeto cualquiera: un value numérico.
       return isObject && typeof value.value === 'number';
     case 'Range':
-      // low/high opcionales; el detalle lo valida checkRange.
+      // El detalle lo valida checkRange.
       return isObject;
     case 'Period':
-      // start/end son dateTime si están; al menos uno debe estar.
+      // Al menos uno de start/end.
       return isObject
         && (value.start !== undefined || value.end !== undefined)
         && (value.start === undefined || (typeof value.start === 'string' && FHIR_DATETIME.test(value.start)))
@@ -103,9 +69,7 @@ function typeMatches(type, value) {
   }
 }
 
-// Extrae los códigos de un elemento para contrastarlos contra el ValueSet.
-// Acepta las dos formas en que el perfil puede ligar un campo: un `code`
-// primitivo (status, intent, criticality) o un CodeableConcept con coding[].
+// Acepta un `code` primitivo (status, intent) o un CodeableConcept con coding[].
 function codingsOf(value) {
   if (typeof value === 'string') return [{ system: null, code: value }];
   if (value && Array.isArray(value.coding)) {
@@ -117,8 +81,7 @@ function codingsOf(value) {
 function checkBinding(path, binding, value, issues) {
   const codings = codingsOf(value);
   if (codings.length === 0) {
-    // Un CodeableConcept sólo con `text` no tiene código que contrastar. No es
-    // un error de binding, pero sí información no procesable por el receptor.
+    // Solo `text`: no es error de binding, pero el receptor no puede procesarlo.
     issues.push(issue(WARNING, 'binding-sin-codigo', path,
       'el elemento no trae un código verificable; sólo texto libre'));
     return;
@@ -164,7 +127,6 @@ function checkElement(path, spec, value, issues) {
     return;
   }
 
-  // Cardinalidad superior: sólo tiene sentido comprobarla sobre arrays.
   if (Array.isArray(value)) {
     if (spec.max !== '*' && value.length > spec.max) {
       issues.push(issue(ERROR, 'cardinalidad-excedida', path,
@@ -174,9 +136,6 @@ function checkElement(path, spec, value, issues) {
       issues.push(issue(ERROR, 'cardinalidad-insuficiente', path,
         `${value.length} repeticiones para una cardinalidad mínima de ${spec.min}`));
     }
-    // Contenido del array: cada repetición debe ser del tipo que el perfil
-    // declara en `element` (p.ej. Reference, object). Antes sólo se verificaba
-    // "es un array" y adentro podía venir cualquier cosa.
     if (spec.element) {
       value.forEach((item, i) => {
         if (!typeMatches(spec.element, item)) {
@@ -193,10 +152,8 @@ function checkElement(path, spec, value, issues) {
   if (spec.binding) checkBinding(path, spec.binding, value, issues);
 }
 
-// El tipo de un miembro [x] está codificado en el sufijo de su nombre
-// (effectiveDateTime -> DateTime, valueQuantity -> Quantity, ...). Se mapea el
-// sufijo al tipo que entiende typeMatches; lo no listado cae a 'object' (se
-// exige al menos que sea una estructura, no un primitivo suelto).
+// Tipo de un miembro [x] según el sufijo de su nombre (valueQuantity -> Quantity).
+// Un sufijo no listado se trata como 'object'.
 const CHOICE_MEMBER_TYPE = {
   DateTime: 'dateTime', Instant: 'dateTime', Date: 'dateTime',
   String: 'string', Boolean: 'boolean', Integer: 'integer',
@@ -210,10 +167,6 @@ function choiceMemberType(groupName, member) {
   return CHOICE_MEMBER_TYPE[member.slice(base.length)] ?? 'object';
 }
 
-// checkQuantity valida el dominio de una Quantity: value numérico (ya lo exige
-// typeMatches, acá se reafirma) y la unidad. No valida UCUM completo: avisa si
-// la unidad no está en el conjunto conocido y rechaza la incoherencia de
-// declarar system UCUM sin code.
 function checkQuantity(path, q, issues) {
   if (typeof q.value !== 'number' || !Number.isFinite(q.value)) {
     issues.push(issue(ERROR, 'quantity-sin-valor-numerico', path,
@@ -235,8 +188,6 @@ function checkQuantity(path, q, issues) {
   }
 }
 
-// checkRange valida un Range: low/high son Quantity con value numérico y, si
-// están los dos, low <= high.
 function checkRange(path, r, issues) {
   for (const limite of ['low', 'high']) {
     if (r[limite] !== undefined && typeof r[limite]?.value !== 'number') {
@@ -251,12 +202,7 @@ function checkRange(path, r, issues) {
   }
 }
 
-// Grupos [x]: FHIR permite un único miembro del grupo por recurso. Dos a la vez
-// no es una ambigüedad tolerable sino un recurso inválido, porque el receptor
-// no tiene regla para decidir cuál vale. Si hay exactamente uno, además se
-// valida que su VALOR sea del tipo que el sufijo del miembro declara: antes el
-// valor clínico del recurso no se chequeaba (effectiveDateTime podía ser "el
-// martes", valueQuantity un string).
+// FHIR admite un solo miembro por grupo [x]; dos a la vez invalidan el recurso.
 function checkChoice(group, resource, issues) {
   const present = group.members.filter((m) => resource[m] !== undefined && resource[m] !== null);
 
@@ -289,11 +235,9 @@ function checkChoice(group, resource, issues) {
  *
  * @param {string} resourceType tipo declarado por quien emite.
  * @param {object} resource     recurso FHIR R4 completo.
- * @param {object} [profiles]   tabla de perfiles a aplicar. Por defecto la del bus;
- *                              se parametriza para poder ejercitar en la batería
- *                              configuraciones de perfil que la tabla aún no declara.
+ * @param {object} [profiles]   tabla de perfiles; parametrizable para los tests.
  * @returns {{ok: boolean, resourceType: string, issues: Array, errors: Array, warnings: Array}}
- *          `ok` es false si hay al menos una incidencia de severidad error.
+ *          `ok` es false si hay al menos un error.
  */
 function validateResource(resourceType, resource, profiles = PROFILES) {
   const issues = [];
@@ -304,9 +248,7 @@ function validateResource(resourceType, resource, profiles = PROFILES) {
     return result(resourceType, issues);
   }
 
-  // El tipo declarado al emitir gobierna el consentimiento ABAC: si no coincide
-  // con el del recurso, el paciente estaría autorizando sobre una categoría y
-  // recibiendo otra. Es un error de conformidad, no una discrepancia menor.
+  // El tipo declarado gobierna el consentimiento ABAC; debe coincidir con el del recurso.
   if (resource.resourceType !== resourceType) {
     issues.push(issue(ERROR, 'tipo-declarado-no-coincide', 'resourceType',
       `se emite como «${resourceType}» y el recurso declara «${resource.resourceType ?? '(ausente)'}»`));
@@ -336,13 +278,13 @@ function result(resourceType, issues) {
   return { ok: errors.length === 0, resourceType, issues, errors, warnings };
 }
 
-/** Error con el detalle de conformidad, para que la API lo devuelva al emisor. */
+/** Error con el detalle de conformidad, para devolver al emisor. */
 class ConformanceError extends Error {
   constructor(report) {
     const detail = report.errors.map((e) => `${e.path}: ${e.message}`).join('; ');
     super(`El recurso ${report.resourceType} no es conforme al perfil FHIR R4: ${detail}`);
     this.name = 'ConformanceError';
-    this.status = 422; // Unprocessable Entity: la sintaxis es válida, la semántica no.
+    this.status = 422; // Unprocessable Entity
     this.report = report;
   }
 }

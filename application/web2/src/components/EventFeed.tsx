@@ -1,8 +1,5 @@
-// Feed en vivo (SSE): eventos AccessPermitted del chaincode y entregas de
-// clave (la org dueña envuelve la clave AES para el certificado del
-// solicitante). Cada entrega se puede "descifrar como" la org destinataria:
-// el backend desenvuelve la clave con la clave privada de esa org, baja el
-// blob de IPFS y devuelve el recurso FHIR en claro — el círculo completo.
+// "Descifrar como": el backend desenvuelve la clave AES con la privada de la
+// destinataria, baja el blob de IPFS y devuelve el recurso FHIR en claro.
 import { useState } from 'react'
 import { ArrowRight, Building2, Key, LogOut, Zap } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -93,8 +90,6 @@ function DeliveryCard({ delivery }: { delivery: Delivery }) {
 }
 
 export default function EventFeed({ feed, soloEntregas = false }: { feed: FeedItem[]; soloEntregas?: boolean }) {
-  // Vista "Entregas": solo las tarjetas de entrega de clave (con el botón
-  // Descifrar). Sin el flag, el feed completo (accesos + altas/bajas + entregas).
   const items = soloEntregas ? feed.filter((f) => f.type === 'key-delivery') : feed
   return (
     <Panel
@@ -115,9 +110,8 @@ export default function EventFeed({ feed, soloEntregas = false }: { feed: FeedIt
             return <DeliveryCard key={item.delivery.id} delivery={item.delivery} />
           }
 
-          // Alta y baja de instituciones: el registro on-chain también emite
-          // eventos, y no se leen como un acceso (no hay solicitante ni
-          // paciente), así que tienen su propia tarjeta.
+          // Alta y baja de instituciones: no tienen solicitante ni paciente,
+          // por eso usan otra tarjeta.
           if (item.type === 'clinic-event') {
             const alta = item.eventName === 'ClinicRegistered'
             const org = orgByMsp(item.mspId ?? '')

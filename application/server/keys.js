@@ -1,9 +1,5 @@
-// Claves AES de los recursos emitidos y entregas de clave.
-//
-// Estado en memoria a propósito (prototipo): si el server se reinicia, las
-// claves y los sobres se pierden — los metadatos on-chain y el payload en IPFS
-// persisten, pero sin la clave ese payload ya no se puede descifrar. HSM y
-// persistencia de claves están fuera del alcance de esta etapa (ver PLAN.md).
+// Claves AES de los recursos emitidos y entregas de clave (paso 5).
+// Sin HSM: fuera del alcance de esta etapa (ver PLAN.md).
 'use strict';
 
 const crypto = require('node:crypto');
@@ -16,27 +12,17 @@ const { verifyAgainstLedger } = require('../src/integrity');
 const { findAsset, allAssets } = require('./readmodel');
 const { getAllOrgs, orgKeyForMsp, paths } = require('../src/config');
 
-// keyStore: fhirResourceID -> { aesKey, ownerOrgKey, ... }
-//
-// Indexado por recurso, no por `${paciente}:${tipo}` como antes: con dos
-// Observations del mismo paciente la clave de la segunda sobreescribía a la de
-// la primera y la entrega podía terminar envolviendo la clave equivocada.
-// El evento AccessPermitted trae el FhirResourceID, así que se puede resolver
-// la clave exacta del recurso que se autorizó.
+// fhirResourceID -> { aesKey, ownerOrgKey, ... }. Por recurso y no por
+// paciente+tipo: dos recursos del mismo tipo y paciente tienen claves distintas.
 const keyStore = new Map();
 
-// deliveries: sobres de clave envueltos tras cada PERMIT (nunca la clave en claro).
+// Sobres de clave generados tras cada PERMIT (nunca la clave en claro).
 const deliveries = [];
 
 // --- Persistencia con cifrado en reposo --------------------------------------
-// Las claves AES y los sobres viven bajo PFI_DATA_DIR (por defecto
-// application/.data/, gitignoreado) para que sobrevivan a un reinicio del
-// server mientras la red Fabric sigue arriba. El archivo se CIFRA en reposo con
-// AES-256-GCM: una lectura del disco ya no entrega las claves en claro. La clave
-// maestra se deriva (scrypt) de PFI_KEYSTORE_SECRET; sin esa variable se usa una
-// clave de DESARROLLO (no secreta) y se avisa — en prod hay que setearla. No es
-// un HSM: la clave maestra sigue viviendo en el entorno, pero cierra el agujero
-// de las claves en texto plano en disco.
+// Estado en PFI_DATA_DIR (por defecto application/.data/), cifrado con AES-256-GCM.
+// Clave maestra derivada con scrypt de PFI_KEYSTORE_SECRET; sin ella se usa una
+// clave de desarrollo no secreta.
 const DATA_DIR = process.env.PFI_DATA_DIR || path.join(__dirname, '..', '.data');
 const STATE_FILE = path.join(DATA_DIR, 'keystore.json');
 
@@ -59,7 +45,7 @@ function serializeState() {
   });
 }
 
-// encryptState: envuelve el JSON del estado en AES-256-GCM (iv || tag || ct).
+// Formato: iv || tag || ct en base64.
 function encryptState(jsonStr) {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', keystoreKey(), iv);
@@ -68,8 +54,7 @@ function encryptState(jsonStr) {
   return JSON.stringify({ v: 1, enc: Buffer.concat([iv, tag, ct]).toString('base64') });
 }
 
-// decryptState: descifra el archivo; tolera el formato viejo en claro (sin
-// campo `enc`) para no perder un keystore anterior a esta versión.
+// Acepta también el formato anterior en claro (sin campo `enc`).
 function decryptState(fileStr) {
   const parsed = JSON.parse(fileStr);
   if (!parsed.enc) return parsed;
@@ -83,8 +68,7 @@ function decryptState(fileStr) {
   return JSON.parse(plain.toString('utf8'));
 }
 
-// Escritura serializada (cola de una sola corrida) y atómica (tmp + rename):
-// un reinicio en mitad de un write no deja el archivo a medias.
+// Escritura serializada y atómica (tmp + rename).
 let writeChain = Promise.resolve();
 function persist() {
   writeChain = writeChain
@@ -98,10 +82,8 @@ function persist() {
   return writeChain;
 }
 
-// loadState rehidrata keyStore y deliveries EN SU LUGAR: routes.js exporta
-// `deliveries` por referencia, así que se vacía y se vuelve a llenar el mismo
-// array, no se reasigna. Tolerante a archivo ausente (primer arranque) o
-// corrupto (se ignora y arranca vacío).
+// Rellena keyStore y deliveries sin reasignarlos: `deliveries` se exporta por
+// referencia. Archivo ausente o ilegible -> estado vacío.
 async function loadState() {
   let raw;
   try {
@@ -126,18 +108,15 @@ async function loadState() {
   return { keys: keyStore.size, deliveries: deliveries.length };
 }
 
-// rememberKey guarda la clave de un recurso recién emitido desde la UI. Solo
-// se recuerdan los emitidos por este proceso: de los que emitió otra instancia
-// no tenemos la clave y el PERMIT no dispara entrega, que es lo correcto.
+// Solo se guardan las claves de recursos emitidos por este proceso; para los
+// demás un PERMIT no genera entrega.
 function rememberKey(entry) {
   keyStore.set(entry.fhirResourceID, entry);
   persist();
 }
 
-// deliverKeyFor arma la entrega ante un PERMIT: envuelve la clave AES del
-// recurso para el certificado del solicitante (ECDH P-256 + HKDF + AES-256-GCM)
-// y la registra. Devuelve null si no hay nada que entregar — porque no tenemos
-// la clave de ese recurso, o porque el solicitante es la propia org dueña.
+// Paso 5: envuelve la clave AES para el certificado del solicitante y registra
+// la entrega. Devuelve null si no hay clave local o el solicitante es el dueño.
 function deliverKeyFor(payload) {
   const entry = keyStore.get(payload.FhirResourceID);
   if (!entry || payload.RequesterOrg === entry.ownerMspId) return null;
@@ -172,9 +151,8 @@ async function decryptDelivery(deliveryId, orgKey) {
     throw new Error(`La entrega es para ${delivery.toOrg}, no para ${mspId}`);
   }
 
-  // Acceso de archivo a la clave privada del destinatario: válido solo en
-  // este entorno de desarrollo (mismo shortcut que demo.js — en despliegue
-  // real esto correría en la instancia de la org destinataria).
+  // Lectura directa de la clave privada del destinatario: solo válido en
+  // desarrollo; en despliegue real corre en la instancia de esa org.
   const cfg = paths(orgKey);
   const keyFiles = await fs.readdir(cfg.keyDirectoryPath);
   const privateKeyPem = await fs.readFile(path.join(cfg.keyDirectoryPath, keyFiles[0]));
@@ -183,10 +161,8 @@ async function decryptDelivery(deliveryId, orgKey) {
   const aesKey = unwrapKey(delivery.envelope, privateKey, keyWrapAAD(delivery.fhirResourceID));
   const blob = await downloadFromIPFS(delivery.cid);
 
-  // Integridad antes que descifrado: el ledger es la autoridad sobre qué CID
-  // le corresponde al activo, y la entrega es estado local del servidor. Si se
-  // descifrara primero, un contenido cifrado válido pero ajeno al activo
-  // pasaría el control de AES-GCM sin que nadie lo note.
+  // Se verifica contra el ledger antes de descifrar: el CID de la entrega es
+  // estado local y podría no ser el del activo.
   const asset = await findAsset(delivery.fhirResourceID);
   const integridad = await verifyAgainstLedger({
     asset,
@@ -204,10 +180,7 @@ async function decryptDelivery(deliveryId, orgKey) {
   };
 }
 
-// verifyAssetIntegrity descarga el contenido de un activo y lo contrasta con
-// la referencia anclada en la cadena, sin descifrarlo. No necesita la clave
-// AES: la integridad se verifica sobre el blob cifrado, que es exactamente lo
-// que el CID identifica.
+// Verifica el blob cifrado contra el CID anclado; no requiere la clave AES.
 async function verifyAssetIntegrity(fhirResourceID, orgKey) {
   const asset = await findAsset(fhirResourceID);
   const blob = await downloadFromIPFS(asset.IpfsCid);
@@ -225,11 +198,8 @@ async function verifyAssetIntegrity(fhirResourceID, orgKey) {
   };
 }
 
-// auditIntegrity recorre TODOS los activos de la unión de canales y verifica la
-// integridad de cada uno contra el CID anclado. Es la auditoría periódica/bajo
-// demanda que la verificación on-demand (sólo al descifrar) no cubría: detecta
-// un blob caído o mutado en IPFS antes de que alguien lo pida. Un activo que
-// falla no corta el barrido: se registra y se sigue.
+// Verifica la integridad de todos los activos de todos los canales. Un fallo
+// se registra y no corta el recorrido.
 async function auditIntegrity() {
   const assets = await allAssets();
   const resultados = [];

@@ -1,8 +1,7 @@
 package consent_test
 
-// Tests de la política de acceso: es el corazón del trabajo y lo que un jurado
-// va a querer ver demostrado, no descrito. Cada test corresponde a una
-// afirmación que hacemos en la tesis sobre el comportamiento del bus.
+// Tests de la política de acceso. Cada test corresponde a una afirmación de la
+// tesis sobre el comportamiento del bus.
 
 import (
 	"strings"
@@ -106,9 +105,8 @@ func TestConsentimientoRevocadoSeDeniega(t *testing.T) {
 	}
 }
 
-// Una institución dada de baja no puede acceder aunque le quede un
-// consentimiento vigente sin revocar. Es el caso de carrera entre la baja de
-// membresía y la revocación de consentimientos.
+// Una institución dada de baja no accede aunque conserve un consentimiento sin
+// revocar (carrera entre la baja de membresía y la revocación).
 func TestClinicaDadaDeBajaNoAccedeAunqueTengaConsentimiento(t *testing.T) {
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1")
@@ -131,9 +129,7 @@ func TestClinicaDadaDeBajaNoAccedeAunqueTengaConsentimiento(t *testing.T) {
 	}
 }
 
-// El intento de una org dada de baja se registra en la auditoría: es
-// justamente lo que interesa poder demostrar después, así que se resuelve como
-// DENY auditado y no como error.
+// El intento de una org no habilitada queda auditado como DENY, no como error.
 func TestIntentoDeOrgNoHabilitadaQuedaAuditado(t *testing.T) {
 	h := newHarness(t).registrar(orgA)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1")
@@ -149,9 +145,8 @@ func TestIntentoDeOrgNoHabilitadaQuedaAuditado(t *testing.T) {
 	}
 }
 
-// El tipo y el paciente salen del activo, no de quien pide. Es la propiedad que
-// impide elegir valores que hagan coincidir un consentimiento que no cubre el
-// recurso que después se descarga.
+// El tipo y el paciente salen del activo, no de quien pide, para que no se
+// pueda hacer coincidir un consentimiento que no cubre el recurso.
 func TestLaAuditoriaDerivaTipoYPacienteDelActivo(t *testing.T) {
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("diag-7", "DiagnosticReport", "paciente-42")

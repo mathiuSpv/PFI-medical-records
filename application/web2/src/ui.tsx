@@ -1,7 +1,5 @@
-// Capa de dominio sobre shadcn/ui: lo que es propio de este dashboard (paneles
-// con encabezado, badges de estado PERMIT/DENY, nombre de institución con su
-// color, listas de propiedades). Los primitivos —Button, Input, Table, Select…—
-// se importan directo de components/ui.
+// Componentes propios de la consola sobre shadcn/ui. Los primitivos se importan
+// directo de components/ui.
 import type { ComponentProps, ReactNode } from 'react'
 import { Alert } from '@/components/ui/alert'
 import {
@@ -15,8 +13,7 @@ import { cn } from '@/lib/utils'
 
 // ---- Paneles ----
 
-// Panel = Card con encabezado. `expanded` lo saca del flujo y lo lleva a pantalla
-// completa (vista del mapa).
+// `expanded` lo lleva a pantalla completa (vista del mapa).
 interface PanelProps extends Omit<ComponentProps<'div'>, 'title'> {
   title?: ReactNode
   action?: ReactNode
@@ -50,10 +47,7 @@ export const Hint = ({ className, ...rest }: ComponentProps<'span'>) => (
 
 // ---- Estados ----
 
-// Como en la maqueta de la marca: el estado es un punto de color y una palabra
-// al lado, en el color de texto. El verde marca lo permitido, el ámbar solo lo
-// denegado y el gris todo lo demás (baja, revocado, vencido, caído). El color
-// nunca va solo: la palabra dice lo mismo.
+// El color nunca va solo: la palabra dice lo mismo. Ámbar solo para denegado.
 export type Tone = 'permit' | 'deny' | 'neutral'
 
 const PUNTO: Record<Tone, string> = {
@@ -78,7 +72,6 @@ const RESULT = {
   pending: 'border-transparent bg-transparent text-muted-foreground',
 }
 
-// Resultado de una operación: Alert con el color del estado.
 export function Result({ kind, className, ...rest }: ComponentProps<'div'> & { kind: keyof typeof RESULT }) {
   return <Alert className={cn('block px-3 py-2.5 text-[13px]', RESULT[kind], className)} {...rest} />
 }
@@ -87,18 +80,15 @@ export const ErrorText = ({ children }: { children: ReactNode }) => (
   <div className="text-xs text-destructive">{children}</div>
 )
 
-// Nombre de una institución: en el color de texto, con peso. El color queda
-// para el estado.
+// Sin color propio: el color se reserva para el estado.
 export function OrgName({ children }: { children: ReactNode }) {
   return <span className="whitespace-nowrap font-semibold">{children}</span>
 }
 
 // ---- Acciones destructivas ----
 
-// Botón que pide confirmación antes de correr: la baja de una institución y la
-// revocación de consentimientos son transacciones en el ledger, sin deshacer.
-// El diálogo nombra a quién afecta y qué pasa, y el botón de confirmar repite
-// la acción en vez de decir "Aceptar".
+// La baja y la revocación son transacciones sin deshacer: se confirman, y el
+// botón de confirmar repite la acción en vez de decir "Aceptar".
 interface ConfirmarProps {
   children: ReactNode
   titulo: ReactNode
@@ -145,14 +135,11 @@ export const EmptyRow = ({ cols, children }: { cols: number; children: ReactNode
   </TableRow>
 )
 
-// Encabezado de columna en versión compacta, como el de las tablas del dashboard.
 export const thCls = 'h-9 px-2 text-xs font-medium text-muted-foreground'
 export const tdCls = 'px-2 py-[7px] align-top whitespace-normal break-words'
 
-// Anchos de columna fijos. Con table-layout: fixed el navegador no reparte el
-// ancho según el contenido, así que filtrar o refrescar no mueve las columnas.
-// null = columna flexible: se lleva lo que sobra. La tabla lleva además un
-// min-w para que en pantallas angostas se deslice en vez de apretarse.
+// Con table-layout: fixed, filtrar o refrescar no mueve las columnas.
+// null = columna flexible.
 export const Columnas = ({ anchos }: { anchos: (string | null)[] }) => (
   <colgroup>{anchos.map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}</colgroup>
 )
@@ -161,8 +148,6 @@ export const Columnas = ({ anchos }: { anchos: (string | null)[] }) => (
 
 export const labelCls = 'flex flex-col items-stretch gap-1.5 text-[13px] font-medium text-muted-foreground'
 
-// Lista de propiedades (dt/dd). `layout` las apila (col), las reparte en
-// columnas (grid) o en columnas más anchas (wide).
 const PROPS_LAYOUT = {
   col: 'flex flex-col gap-2',
   grid: 'grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-5 gap-y-2.5',
@@ -189,6 +174,5 @@ export const Prop = ({ label, children }: { label: string; children: ReactNode }
   </div>
 )
 
-// Enlace al detalle de un activo desde tablas y listas.
 export const enlaceActivo =
   'underline decoration-[#b8c6d4] underline-offset-4 transition-colors hover:decoration-primary'

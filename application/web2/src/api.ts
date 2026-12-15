@@ -1,19 +1,11 @@
-// Helpers de acceso al BFF (/api, proxy de Vite) + hooks de fetch y SSE.
-//
-// Las clínicas no están escritas acá: se piden a /api/clinics, que las lee del
-// registro de la red. Como pueden darse de alta y de baja en caliente, el
-// listado vive en un cache de módulo que App refresca (setClinics) y que las
-// funciones sincrónicas —orgByMsp, sobre todo— consultan sin necesidad de que
-// cada componente reciba la lista por props.
+// Acceso al BFF (/api, proxy de Vite) y hooks de fetch y SSE.
+// Las clínicas cambian en caliente: viven en un cache de módulo que App refresca
+// (setClinics) y que las funciones sincrónicas como orgByMsp consultan.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Clinic, ClinicView, SseMessage } from './types'
 
-// Color de cada institución en el grafo (solo ahí: en tablas y feed el nombre
-// va en el color de texto). Las dos clínicas iniciales tienen el suyo fijo; a
-// las demás se les asigna uno estable derivado del key, para que la misma
-// clínica se vea igual. Solo azules y pizarras: la paleta de la marca no tiene
-// otros tonos, y el verde y el ámbar ya significan permitido y denegado. Todos
-// pasan 3:1 sobre el lienzo niebla.
+// Color de cada institución en el grafo, estable por key. Solo azules y
+// pizarras (verde y ámbar significan permitido/denegado); todos pasan 3:1.
 const COLOR_FIJOS: Record<string, string> = {
   generica1: '#1f3a5f',
   generica2: '#3a6ea5',
@@ -29,7 +21,6 @@ export function colorFor(key: string): string {
 
 let clinicsCache: ClinicView[] = []
 
-// setClinics normaliza lo que devuelve /api/clinics al shape que usa la UI.
 export function setClinics(lista: Clinic[] | null | undefined): ClinicView[] {
   clinicsCache = (lista ?? []).map((c) => ({
     ...c,
@@ -60,7 +51,6 @@ export async function api<T = unknown>(path: string, body?: unknown): Promise<T>
   return data as T
 }
 
-// useClinics: mantiene el listado de clínicas y el cache de módulo en sync.
 // reload() se llama tras un alta o una baja y ante los eventos de registro.
 export function useClinics() {
   const [clinics, setState] = useState<ClinicView[]>(clinicsCache)
@@ -80,8 +70,7 @@ export function useClinics() {
   return { clinics, error, reload }
 }
 
-// useFetch: GET con estado; refetchea cuando cambia `tick` (el contador de
-// refresco de App) y, opcionalmente, cada intervalMs.
+// Vuelve a pedir cuando cambia `tick` y, si se indica, cada intervalMs.
 export function useFetch<T>(path: string, { tick = 0, intervalMs }: { tick?: number; intervalMs?: number } = {}) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -100,7 +89,6 @@ export function useFetch<T>(path: string, { tick = 0, intervalMs }: { tick?: num
   return { data, error }
 }
 
-// useSSE: se conecta a /api/events y llama onMessage por cada evento.
 export function useSSE(onMessage: (msg: SseMessage) => void) {
   const handler = useRef(onMessage)
   useEffect(() => { handler.current = onMessage })
@@ -112,14 +100,9 @@ export function useSSE(onMessage: (msg: SseMessage) => void) {
   }, [])
 }
 
-// ---- Navegación ----
-//
-// Ruteo por hash, escrito a mano. Alcanza para las vistas que hay y evita sumar
-// un router: la URL queda compartible, el botón atrás funciona y recargar
-// mantiene la vista.
-// rutaAnterior: de dónde se llegó a la vista actual. La ficha de un activo se
-// abre desde el mapa, la tabla de Activos o la Auditoría, y "volver" tiene que
-// llevar a ese lugar y no siempre al mapa.
+// ---- Navegación (ruteo por hash, sin router) ----
+// rutaAnterior: la ficha se abre desde varias vistas y "volver" tiene que
+// llevar a la de origen.
 let rutaPrevia: string | null = null
 export const rutaAnterior = () => rutaPrevia
 
@@ -144,13 +127,9 @@ export function useRuta(): string {
 
 export const irA = (ruta: string) => { window.location.hash = ruta }
 export const rutaActivo = (id: string) => `/activo/${encodeURIComponent(id)}`
-// Para href de <a>: el router es por hash.
 export const hrefActivo = (id: string) => `#${rutaActivo(id)}`
-// Vista dedicada del mapa: una ruta propia y no un estado interno, así el
-// botón de atrás del navegador vuelve al dashboard y la URL se puede compartir.
 export const RUTA_MAPA = '/mapa'
 
-// idDeRuta devuelve el id del activo si la ruta es la de detalle, o null.
 export function idDeRuta(ruta: string): string | null {
   const prefijo = '/activo/'
   if (!ruta.startsWith(prefijo)) return null
@@ -167,9 +146,8 @@ export function idDeRuta(ruta: string): string | null {
 export const shortHash = (h: string | undefined, n = 10) => (h ? `${h.slice(0, n)}…` : '')
 export const fmtTs = (ts: number | undefined) => (ts ? new Date(ts).toLocaleTimeString('es-AR') : '')
 
-// Fechas del ledger: llegan en ISO UTC. Se muestran en hora local con un solo
-// formato en toda la consola (dd/mm/aaaa hh:mm:ss); el valor ISO original queda
-// en el title de quien lo muestre, que es el que sirve para auditar.
+// Fechas del ledger (ISO UTC) en hora local. El ISO original va en el title de
+// quien lo muestre, para auditar.
 const FMT_FECHA = new Intl.DateTimeFormat('es-AR', {
   day: '2-digit', month: '2-digit', year: 'numeric',
   hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
@@ -179,15 +157,14 @@ export function fmtFecha(iso: string | undefined): string {
   const d = new Date(iso)
   return Number.isNaN(d.getTime()) ? String(iso) : FMT_FECHA.format(d).replace(',', '')
 }
-// Vencimientos: se fijan como fecha (aaaa-mm-dd, 23:59:59 UTC) y se muestran
-// como fecha, sin pasar a hora local para no correr el día.
+// Vencimientos (aaaa-mm-dd, 23:59:59 UTC): sin pasar a hora local para no
+// correr el día.
 export function fmtDia(iso: string | undefined): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ''))
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '—'
 }
 
-// Jurisdicciones: el identificador es un slug (caba, santa-fe) porque es parte
-// del nombre del canal; para mostrarlo se usa el nombre propio.
+// El identificador es un slug porque forma parte del nombre del canal.
 const JURISDICCIONES: Record<string, string> = {
   caba: 'CABA',
   cordoba: 'Córdoba',

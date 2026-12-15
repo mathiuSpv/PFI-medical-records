@@ -1,14 +1,7 @@
-// Página de un activo médico digital: la ficha del documento y, para cada
-// acceso que se le pidió, el bloque del ledger donde quedó asentado.
-//
-// El bloque no viene con los datos del activo: se pide por TxID a
-// /api/blocks/by-tx, que consulta el system chaincode qscc. Por eso cada acceso
-// resuelve su bloque por separado y muestra su propio estado de carga: si el
-// peer no responde para uno, los demás igual se ven.
-//
-// La emisión del activo no tiene bloque acá, y se dice explícitamente: el
-// chaincode no guarda el TxID de la emisión ni expone el historial del activo,
-// así que no hay por dónde buscarlo.
+// Cada acceso pide su bloque por separado (por TxID a /api/blocks/by-tx, vía
+// qscc): si el peer falla para uno, los demás se ven igual.
+// La emisión no tiene bloque: el chaincode no guarda su TxID ni expone el
+// historial del activo.
 import { useEffect, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -28,8 +21,8 @@ function Bloque({ txId, channel }: { txId: string; channel?: string }) {
   useEffect(() => {
     let vivo = true
     setEstado({ cargando: true })
-    // El acceso puede haber quedado en un canal provincial o en el nacional: el
-    // canal viene del access-log y se pasa para que qscc mire el canal correcto.
+    // El canal (provincial o nacional) viene del access-log, para que qscc
+    // busque en el correcto.
     const qs = channel ? `?channel=${encodeURIComponent(channel)}` : ''
     api<BlockInfo>(`/blocks/by-tx/${txId}${qs}`)
       .then((datos) => { if (vivo) setEstado({ datos }) })
@@ -37,8 +30,7 @@ function Bloque({ txId, channel }: { txId: string; channel?: string }) {
     return () => { vivo = false }
   }, [txId, channel])
 
-  // Superficie hundida y sin borde: va dentro de un ítem del historial que ya
-  // tiene el suyo.
+  // Sin borde: va dentro de un ítem del historial que ya tiene uno.
   const ficha = 'mt-2.5 rounded-md px-3 py-2.5'
 
   if (estado.cargando) return <div className={cn(ficha, 'bg-muted italic text-muted-foreground')}>Buscando el bloque…</div>
@@ -64,17 +56,14 @@ function Bloque({ txId, channel }: { txId: string; channel?: string }) {
   )
 }
 
-// Un año de vigencia: el chaincode exige vencimiento futuro y no acepta
-// consentimientos sin plazo, así que hay que fijar uno. Para operar por clic
-// se toma el mismo valor por defecto que el formulario completo.
+// El chaincode exige un vencimiento futuro: se usa un año, igual que en el
+// formulario de Acciones.
 function vencimientoPorDefecto() {
   const d = new Date()
   d.setFullYear(d.getFullYear() + 1)
   return `${d.toISOString().slice(0, 10)}T23:59:59Z`
 }
 
-// A la ficha se llega desde el mapa, la tabla de Activos o la Auditoría:
-// "volver" lleva a ese lugar. Sin origen conocido (link directo) va al mapa.
 const ORIGENES: Record<string, string> = {
   '/red': 'Volver al mapa',
   '/mapa': 'Volver al mapa',
@@ -98,14 +87,10 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [destino, setDestino] = useState('')
-  // Quién pide el acceso. Es lo único que hay que elegir en esta página: ceder y
-  // revocar los firma la institución emisora, porque el chaincode no acepta un
-  // GrantConsent que venga de otra — no hay decisión que tomar ahí.
+  // Solo se elige quién pide: ceder y revocar los firma la emisora, porque el
+  // chaincode rechaza un GrantConsent de otra org.
   const [solicitante, setSolicitante] = useState('')
 
-  // Las tres acciones comparten forma: bloquean, ejecutan, refrescan y dejan el
-  // resultado a la vista. Sin formularios: el recurso ya es este y el resto se
-  // deriva del activo.
   const correr = async (accion: string, etiqueta: string, fn: () => Promise<object>) => {
     setOcupado(accion)
     setResultado(null)
@@ -160,15 +145,10 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
 
   const emisor = orgByMsp(activo.OwnerOrg)
 
-  // Ceder es potestad de quien emitió el documento: el chaincode rechaza un
-  // GrantConsent que no venga de la org dueña del activo. Si esa institución
-  // está dada de baja no hay con qué firmar, y se dice en vez de ofrecer un
-  // botón que va a fallar.
+  // Si la emisora está dada de baja no hay con qué firmar: se avisa en vez de
+  // ofrecer un botón que va a fallar.
   const emisorActivo = activas.find((c) => c.mspId === activo.OwnerOrg)
 
-  // Solicitantes y destinatarias posibles: cualquier institución activa que no
-  // sea la emisora (la dueña ya tiene el recurso, pedirse acceso a sí misma no
-  // es un caso).
   const solicitantes = activas.filter((c) => c.mspId !== activo.OwnerOrg)
   const solicitanteValido = solicitantes.some((c) => c.key === solicitante)
     ? solicitante
@@ -225,9 +205,6 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
         action={volver}
       >
 
-        {/* Las dos acciones del circuito, por clic. El acceso lo pide la
-            institución que se elija; ceder y revocar los firma la emisora, sin
-            elección posible: el chaincode rechaza un GrantConsent de otra org. */}
         <div className="mb-3 flex flex-wrap items-end gap-2.5">
           <div className="flex flex-wrap items-end gap-2.5">
           <Label className={cn(labelCls, 'min-w-48')}>
@@ -258,9 +235,8 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
                 />
               </Label>
               {cedido ? (
-                // La revocación va con lista vacía: revoca TODO lo cedido a esa
-                // institución sobre el paciente, no solo este tipo. El botón y
-                // la confirmación lo dicen con los tipos que se pierden.
+                // Revoca todo lo cedido sobre el paciente, no solo este tipo: por
+                // eso la confirmación lista los tipos que se pierden.
                 <Confirmar
                   disabled={!!ocupado}
                   titulo={`¿Revocar el consentimiento a ${orgDestino.label}?`}
@@ -298,8 +274,7 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           )}
         </div>
 
-        {/* aria-live: el veredicto y el resultado de ceder/revocar se anuncian
-            al lector de pantalla, no solo se pintan. */}
+        {/* aria-live: el veredicto y el resultado se anuncian al lector de pantalla. */}
         <div aria-live="polite" className="flex flex-col gap-2.5 empty:hidden">
         {resultado && !resultado.ok && (
           <Result kind="error"><strong>{FALLO[resultado.accion] ?? 'No se pudo completar la operación'}.</strong> {resultado.error}</Result>
@@ -325,12 +300,11 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
           </div>
         )}
         {resultado?.ok && resultado.accion !== 'pedir' && (
-          <Result kind="ok"><strong>{resultado.etiqueta}.</strong> Ya figura en el historial.</Result>
+          <Result kind="ok"><strong>{resultado.etiqueta}.</strong> Se agregó al historial.</Result>
         )}
         </div>
 
-        {/* Los hashes son largos y no se abrevian: en una vista de auditoría el
-            valor completo es el punto. Se parten donde entren. */}
+        {/* Los hashes no se abrevian: en auditoría se necesita el valor completo. */}
         <Props layout="wide">
           <Prop label="Tipo FHIR">{activo.ResourceType}</Prop>
           <Prop label="Emitido"><span title={activo.Timestamp}>{fmtFecha(activo.Timestamp)}</span></Prop>
@@ -340,11 +314,8 @@ export default function AssetPage({ id, tick, activas = [], onDone }: Props_) {
         </Props>
       </Panel>
 
-      {/* Historial único: consentimientos y accesos son la misma historia del
-          documento y separarlos obligaba a leer dos listas para reconstruirla.
-          Los consentimientos van primero porque no traen fecha de otorgamiento
-          —el chaincode guarda el vencimiento, no la creación— y no hay con qué
-          intercalarlos entre los accesos. */}
+      {/* Los consentimientos van primero: el chaincode guarda el vencimiento y no
+          la fecha de otorgamiento, y no se pueden intercalar con los accesos. */}
       <Panel
         title="Historial"
         action={

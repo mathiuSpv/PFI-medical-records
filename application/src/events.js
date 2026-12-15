@@ -1,6 +1,4 @@
-// Listener de eventos de chaincode, compartido por demo.js (embebido en el
-// flujo de un solo proceso) y listen.js (standalone, un listener real "por
-// org" corriendo en su propia terminal).
+// Listener de eventos de chaincode, usado por demo.js y listen.js.
 'use strict';
 
 const { GatewayError } = require('@hyperledger/fabric-gateway');
@@ -13,10 +11,8 @@ function decodeEventPayload(event) {
   return JSON.parse(utf8Decoder.decode(event.payload));
 }
 
-// listenForEvents(network, onEvent) arranca la escucha y devuelve el
-// CloseableAsyncIterable (el llamador debe cerrarlo con .close() al
-// terminar) junto con una promise que resuelve cuando el loop de lectura
-// termina (por close() o por error real).
+// Devuelve { events, done }: events debe cerrarse con .close(); done resuelve
+// al terminar la lectura.
 async function listenForEvents(network, onEvent) {
   const events = await network.getChaincodeEvents(CHAINCODE_NAME);
 
@@ -26,9 +22,7 @@ async function listenForEvents(network, onEvent) {
         onEvent(event, decodeEventPayload(event));
       }
     } catch (err) {
-      // events.close() cancela el stream gRPC; eso llega acá como
-      // GatewayError con código CANCELLED — es el cierre esperado, no un
-      // error real.
+      // events.close() llega como GatewayError CANCELLED: es el cierre esperado.
       const isExpectedCancel = err instanceof GatewayError && err.code === grpc.status.CANCELLED.valueOf();
       if (!isExpectedCancel) {
         throw err;

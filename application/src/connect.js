@@ -1,8 +1,5 @@
-// Conexión Gateway por org: gRPC + identidad MSP + firma, siguiendo el mismo
-// patrón que fabric-samples/*/application-gateway-javascript. El servicio de
-// discovery del peer conectado resuelve solo el endorsement cross-org (no
-// hace falta apuntar manualmente a los peers de las otras orgs, a diferencia
-// del CLI `peer chaincode invoke --peerAddresses ...` usado en el paso 3).
+// Conexión Gateway por org (gRPC + identidad MSP + firma).
+// El discovery del peer resuelve el endorsement de las otras orgs.
 'use strict';
 
 const grpc = require('@grpc/grpc-js');
@@ -39,8 +36,7 @@ async function newGrpcConnection(cfg) {
   });
 }
 
-// newGatewayForOrg(orgKey) devuelve { gateway, client, mspId }. El llamador
-// es responsable de gateway.close() y client.close() al terminar.
+// Devuelve { gateway, client, mspId }; el llamador debe cerrar gateway y client.
 async function newGatewayForOrg(orgKey) {
   const cfg = paths(orgKey);
 

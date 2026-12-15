@@ -1,15 +1,7 @@
-// Panel de acciones: emite activos y otorga/revoca consentimiento. El paciente
-// se ingresa en claro (p.ej. "paciente-demo-001") y el backend lo convierte en
-// referencia opaca (HMAC con clave de red) — on-chain solo viaja esa referencia.
-//
-// La identidad que firma se elige acá adentro, en cada acción, y no en el
-// encabezado: la consola es de administración de la red y mira todo sin ser
-// ninguna institución en particular, pero Fabric exige que cada transacción la
-// someta una org con su MSP, y de eso dependen el ABAC y la auditoría. Por eso
-// el firmante aparece donde efectivamente hay una transacción que firmar.
-//
-// Pedir acceso no está acá: se pide desde la ficha del documento, que es donde
-// se ve de quién es el recurso y qué se le autorizó.
+// El paciente se ingresa en claro y el backend lo convierte en una referencia
+// opaca (HMAC con clave de red): on-chain solo viaja esa referencia.
+// El firmante se elige en cada acción porque Fabric exige que cada transacción
+// la someta una org con su MSP; de eso dependen el ABAC y la auditoría.
 import { useEffect, useState } from 'react'
 import { api, clinicByKey, msgError } from '../api'
 import { RESOURCE_TYPES, armarRecurso, camposDe, valoresIniciales } from '../fhir-forms'
@@ -50,8 +42,7 @@ interface RenaperResp {
 
 export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[]; onDone: () => void }) {
   const [tab, setTab] = useState<Tab>('emitir')
-  // Firmante de la acción. Arranca en la primera activa y se corrige sola si esa
-  // institución se da de baja mientras el panel está abierto.
+  // Se corrige si la institución elegida se da de baja con el panel abierto.
   const [org, setOrg] = useState(clinics[0]?.key)
   useEffect(() => {
     if (!clinics.some((c) => c.key === org)) setOrg(clinics[0]?.key)
@@ -59,9 +50,8 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
 
   const [patientId, setPatientId] = useState('paciente-demo-001')
   const [resourceType, setResourceType] = useState<ResourceType>('Observation')
-  // Los campos de cada tipo se conservan al cambiar de uno a otro. El JSON que se
-  // envía sale de ellos; `manual` (si no es null) lo reemplaza por un texto
-  // editado a mano.
+  // Los campos de cada tipo se conservan al cambiar de tipo. `manual`, si no es
+  // null, reemplaza el JSON armado desde los campos.
   const [valoresPorTipo, setValoresPorTipo] = useState<Partial<Record<ResourceType, Valores>>>({})
   const valores = valoresPorTipo[resourceType] ?? valoresIniciales(resourceType)
   const setCampo = (name: string, valor: string) =>
@@ -73,8 +63,7 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<ResultadoAccion | null>(null)
 
-  // Verificación de identidad simulada (RENAPER mock): informativa, no
-  // condiciona ninguna transacción.
+  // RENAPER simulado: informativo, no condiciona ninguna transacción.
   const [dni, setDni] = useState('')
   const [renaper, setRenaper] = useState<RenaperResp | null>(null)
   const [renaperBusy, setRenaperBusy] = useState(false)
@@ -91,8 +80,6 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
     }
   }
 
-  // Con más de dos clínicas ya no existe "la otra": hay que elegir a quién se
-  // le otorga el consentimiento.
   const destinatarias = clinics.filter((c) => c.key !== org)
   const [targetKey, setTargetKey] = useState(destinatarias[0]?.key)
   useEffect(() => {
@@ -103,8 +90,8 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
 
   const other = clinicByKey(targetKey)
 
-  // exito y fallo son el texto que ve el usuario: nunca el nombre de la función
-  // del chaincode.
+  // exito y fallo son texto para el usuario, no el nombre de la función del
+  // chaincode.
   const run = async (exito: string, fallo: string, fn: () => Promise<ResultadoAccion['data']>) => {
     setBusy(true)
     setResult(null)
@@ -152,9 +139,6 @@ export default function ActionsPanel({ clinics, onDone }: { clinics: ClinicView[
         </TabsList>
       </Tabs>
 
-      {/* Dos columnas en pantallas anchas: a la izquierda quién firma y sobre
-          qué paciente (común a las dos acciones), a la derecha lo propio de
-          cada una. En angosto se apilan en ese mismo orden. */}
       <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-x-7 gap-y-3 max-[900px]:grid-cols-1">
         <div className="flex flex-col gap-2.5">
           <Label className={labelCls}>

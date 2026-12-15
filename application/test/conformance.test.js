@@ -1,16 +1,6 @@
-// Batería de la capa de validación de conformidad.
-//
-// El criterio de aceptación que fija el Proyecto es doble y simétrico: rechazo
-// del 100 % de los recursos no conformes y aceptación del 100 % de los
-// conformes. La segunda mitad importa tanto como la primera: un validador que
-// rechaza todo cumpliría el primer criterio y sería inútil.
-//
-// Cada caso no conforme aísla UN defecto sobre un recurso que, salvo por ese
-// defecto, es válido. Así el caso prueba la regla que dice probar y no se
-// aprueba por un motivo distinto del esperado.
-//
-// Se ejecuta con `npm test` (node:test, incorporado desde Node 18; no agrega
-// dependencias).
+// Batería de la capa de conformidad. Criterio del Proyecto: rechazo del 100 %
+// de los no conformes y aceptación del 100 % de los conformes.
+// Cada caso no conforme aísla un solo defecto sobre un recurso válido.
 'use strict';
 
 const test = require('node:test');
@@ -156,16 +146,16 @@ const NO_CONFORMES = [
   ['type de alergia fuera del ValueSet', 'AllergyIntolerance', mutar(alergiaValida, { type: 'reaccion' }), 'codigo-fuera-del-valueset'],
   ['clinicalStatus de alergia desde otro sistema', 'AllergyIntolerance', mutar(alergiaValida, { clinicalStatus: { coding: [{ system: 'http://ejemplo.local/estados', code: 'active' }] } }), 'sistema-terminologico-inesperado'],
 
-  // Valor del miembro [x] (antes no se type-chequeaba el valor clínico)
+  // Valor del miembro [x]
   ['valueQuantity con value no numérico', 'Observation', mutar(observacionValida, { valueQuantity: { value: 'ciento dieciocho', unit: 'mmHg' } }), 'miembro-tipo-invalido'],
   ['effectiveDateTime mal formado', 'Observation', mutar(observacionValida, { effectiveDateTime: '15 de julio' }), 'miembro-tipo-invalido'],
-  // Contenido de arrays (antes sólo se verificaba "es un array")
+  // Contenido de arrays
   ['result con elemento que no es Reference', 'DiagnosticReport', mutar(diagnosticoValido, { result: ['Observation/obs-001'] }), 'elemento-de-array-invalido'],
   ['component con elemento primitivo', 'Observation', mutar(observacionValida, { component: ['solo texto'] }), 'elemento-de-array-invalido'],
   // Reference literal mal armada (sin "Tipo/id")
   ['subject con reference mal armada', 'Observation', mutar(observacionValida, { subject: { reference: 'sin barra' } }), 'tipo-invalido'],
 
-  // Nuevos tipos: Patient y Encounter
+  // Patient y Encounter
   ['Patient sin name', 'Patient', { resourceType: 'Patient', gender: 'female' }, 'elemento-obligatorio-ausente'],
   ['gender fuera del ValueSet', 'Patient', { resourceType: 'Patient', name: [{ family: 'X' }], gender: 'masculino' }, 'codigo-fuera-del-valueset'],
   ['Encounter status fuera del ValueSet', 'Encounter', { resourceType: 'Encounter', status: 'terminado', class: { code: 'AMB' }, subject: { reference: 'Patient/p1' } }, 'codigo-fuera-del-valueset'],
@@ -204,8 +194,7 @@ test('rechaza el 100 % de los recursos no conformes', async (t) => {
 });
 
 test('las advertencias no bloquean la emisión', () => {
-  // Un código sin sistema terminológico declarado es tolerable para el estándar
-  // con binding 'preferred': se informa al emisor pero el recurso se admite.
+  // Binding 'preferred': un código sin sistema advierte pero se admite.
   const r = validateResource('Observation', mutar(observacionValida, {
     code: { coding: [{ code: '85354-9' }] },
   }));
@@ -240,11 +229,7 @@ test('assertConformant deja pasar un recurso conforme y devuelve su informe', ()
 });
 
 // --- Reglas del motor que la tabla de perfiles del bus todavía no ejercita ---
-//
-// El motor admite configuraciones de perfil que los cinco tipos actuales no
-// usan: arrays con cardinalidad acotada y tipos primitivos. Se validan contra
-// una tabla de perfiles de prueba para que la regla quede verificada antes de
-// que algún perfil futuro dependa de ella.
+// Arrays con cardinalidad acotada y tipos primitivos, con una tabla de prueba.
 
 const perfilesDePrueba = {
   Ensayo: {

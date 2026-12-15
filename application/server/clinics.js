@@ -1,8 +1,6 @@
 // Alta y baja de instituciones desde el dashboard.
-//
-// Es el único módulo del BFF que ejecuta procesos, y sus argumentos llegan por
-// HTTP: por eso la validación vive acá al lado y los scripts se lanzan con
-// spawn y argumentos como array, nunca por shell.
+// Ejecuta scripts con argumentos que llegan por HTTP: se validan acá y se
+// lanzan con spawn y array de argumentos, sin shell.
 'use strict';
 
 const path = require('node:path');
@@ -12,12 +10,10 @@ const { evaluateJSON, defaultOrgKey, dropConn } = require('./connections');
 const { probe } = require('./health');
 const { NETWORK_HOME, getAllOrgs } = require('../src/config');
 
-// Mismo patrón que valida addOrg.sh, repetido acá para rechazar temprano y no
-// llegar al script con basura. El key termina siendo nombre de host, de
-// contenedor y de canal, así que no se acepta nada fuera de esto.
+// Mismo patrón que addOrg.sh; el key se usa como nombre de host, contenedor y canal.
 const KEY_RE = /^[a-z][a-z0-9]{2,15}$/;
 const KEYS_RESERVADOS = new Set(['orderer', 'example', 'generated', 'all']);
-// La jurisdicción es clave de canal (canal-<jur>): minúsculas, dígitos y guiones.
+// La jurisdicción forma el nombre del canal (canal-<jur>).
 const JUR_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 function validarJurisdiccion(jur) {
@@ -47,15 +43,11 @@ function validarTexto(valor, campo, max) {
   return texto;
 }
 
-// Dos regex y no una: con el flag /g, .test() es stateful (avanza lastIndex) y
-// da falsos negativos alternados. La de test va sin /g a propósito.
+// Dos regex: con /g, .test() avanza lastIndex y da falsos negativos alternados.
 const ANSI_G = /\x1b\[[0-9;]*m/g;
 const ANSI_TEST = /\x1b\[[0-9;]*m/;
 
-// runNetworkScript corre un script de network/scripts con spawn y los
-// argumentos como ARRAY — nunca como string de shell. Sin shell de por medio no
-// hay forma de que un valor se interprete como comando, y el key ya viene
-// validado contra KEY_RE.
+// Corre un script de network/scripts sin shell, con argumentos como array.
 function runNetworkScript(script, args, onLine) {
   return new Promise((resolve, reject) => {
     const proc = spawn('bash', [path.join(NETWORK_HOME, 'scripts', script), ...args], {
@@ -66,11 +58,8 @@ function runNetworkScript(script, args, onLine) {
     const salida = [];
     const consumir = (chunk) => {
       for (const linea of chunk.toString().split('\n')) {
-        // Los scripts narran su avance con infoln/successln/errorln, que
-        // colorean la línea; todo lo demás es salida cruda de configtxgen,
-        // cryptogen y peer. Se guarda todo (los errores del final salen de
-        // ahí) pero al usuario solo se le manda la narración: si no, el
-        // progreso son 200 líneas de INFO y no se entiende en qué paso va.
+        // Solo las líneas con color (infoln/successln/errorln) van al usuario;
+        // se guarda toda la salida para armar el mensaje de error.
         const esNarracion = ANSI_TEST.test(linea);
         const limpia = linea.replace(ANSI_G, '').trimEnd();
         if (!limpia) continue;
@@ -89,11 +78,8 @@ function runNetworkScript(script, args, onLine) {
   });
 }
 
-// esperarEstadoOnChain espera a que el registro del ledger refleje el estado
-// esperado antes de responder. Hace falta porque `peer chaincode invoke` vuelve
-// cuando junta las firmas de endorsement, no cuando el bloque commitea: sin
-// esta espera, el listado que devuelve el alta muestra la clínica todavía sin
-// registro on-chain y parece que RegisterClinic falló.
+// Espera a que el ledger refleje el estado: `peer chaincode invoke` vuelve tras
+// el endorsement, antes del commit del bloque.
 async function esperarEstadoOnChain(mspId, estadoEsperado, intentos = 8) {
   for (let i = 0; i < intentos; i++) {
     const clinicas = await listClinics();
@@ -104,9 +90,8 @@ async function esperarEstadoOnChain(mspId, estadoEsperado, intentos = 8) {
   return listClinics();
 }
 
-// Una sola alta o baja a la vez: son actualizaciones de configuración del mismo
-// canal, y dos en paralelo se pisan — la segunda computaría su delta contra un
-// config que la primera ya cambió y el orderer la rechazaría por versión.
+// Una sola alta o baja a la vez: dos actualizaciones de config del mismo canal
+// en paralelo hacen que el orderer rechace la segunda por versión.
 let operacionEnCurso = null;
 
 async function conExclusion(descripcion, fn) {
@@ -121,14 +106,12 @@ async function conExclusion(descripcion, fn) {
   }
 }
 
-// addClinic da de alta una clínica de verdad: MSP nuevo, peer nuevo y
-// actualización de config de canal-nacional firmada por las existentes.
-// Tarda ~40 s, así que va emitiendo el progreso por SSE.
+// Alta: MSP y peer nuevos, y actualización de config de canal-nacional firmada
+// por las existentes. Tarda ~40 s; el progreso se emite por SSE.
 async function addClinic({ key, nombre, jurisdiccion }, broadcast) {
   const k = validarKey(key);
   const n = validarTexto(nombre, 'nombre', 60);
-  // La jurisdicción es opcional: sin ella la clínica queda sólo en el canal
-  // nacional. Con ella, addOrg.sh la suma al canal provincial (que debe existir).
+  // Opcional; si se indica, el canal provincial debe existir.
   const j = validarJurisdiccion(jurisdiccion);
 
   return conExclusion(`alta de ${k}`, async () => {
@@ -147,8 +130,8 @@ async function addClinic({ key, nombre, jurisdiccion }, broadcast) {
   });
 }
 
-// removeClinic da de baja: revoca los consentimientos hacia esa org, asienta la
-// baja on-chain, la saca de la config del canal y apaga su peer.
+// Baja: revoca consentimientos hacia la org, registra la baja on-chain, la quita
+// de la config del canal y apaga su peer.
 async function removeClinic({ key, motivo }, broadcast) {
   const k = validarKey(key);
   const m = validarTexto(motivo || 'baja solicitada', 'motivo', 200);
@@ -170,10 +153,8 @@ async function removeClinic({ key, motivo }, broadcast) {
   });
 }
 
-// listClinics cruza las tres vistas de la misma realidad: el registro local
-// (puertos, nombres), el registro on-chain (estado auditable) y si el peer
-// responde. Que las tres puedan discrepar es información, no ruido — por eso
-// se devuelven separadas en vez de fusionarse en un solo booleano.
+// Devuelve por separado el registro local, el on-chain y la salud del peer,
+// porque pueden discrepar.
 async function listClinics() {
   const locales = Object.values(getAllOrgs());
 
@@ -181,7 +162,7 @@ async function listClinics() {
   try {
     onChain = await evaluateJSON(defaultOrgKey(), 'GetAllClinics');
   } catch {
-    // Sin red o sin chaincode todavía: se devuelve solo la vista local.
+    // Sin red o sin chaincode: solo la vista local.
   }
   const porMsp = Object.fromEntries(onChain.map((c) => [c.MspID, c]));
 

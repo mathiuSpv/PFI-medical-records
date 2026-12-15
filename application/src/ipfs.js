@@ -1,6 +1,4 @@
-// Cliente mínimo de la API HTTP de Kubo (network/network.sh ipfsUp). Node
-// trae fetch/FormData/Blob globales desde la v18, no hace falta un cliente
-// de IPFS aparte.
+// Cliente mínimo de la API HTTP de Kubo (network.sh ipfsUp).
 'use strict';
 
 const { IPFS_API_URL } = require('./config');
@@ -17,17 +15,9 @@ async function uploadToIPFS(buffer, filename = 'resource.bin') {
   return cid;
 }
 
-// computeCID calcula el CID que le correspondería a un contenido SIN
-// almacenarlo (only-hash=true).
-//
-// Por qué se le pregunta al nodo en lugar de calcularlo acá: un CID no es el
-// SHA-256 del archivo. Es un multihash sobre la estructura UnixFS/DAG que
-// resulta de trocear el contenido, de modo que depende del tamaño de bloque,
-// del codec y de la versión de CID con que se haya agregado. Recalcularlo con
-// una implementación propia introduciría diferencias por parámetros y no por
-// manipulación, que es justo lo contrario de lo que esta verificación busca
-// detectar. Usando la misma ruta que produjo el CID original, una diferencia
-// sólo puede significar que el contenido cambió.
+// Calcula el CID sin almacenar el contenido (only-hash=true).
+// Se delega en el nodo porque el CID depende del troceo UnixFS, el codec y la
+// versión de CID; calcularlo localmente daría diferencias no debidas al contenido.
 async function computeCID(buffer, filename = 'resource.bin') {
   const form = new FormData();
   form.append('file', new Blob([buffer]), filename);

@@ -15,39 +15,30 @@ const (
 	DecisionPermit = "PERMIT"
 	DecisionDeny   = "DENY"
 
-	// EventAccessPermitted es el evento de chaincode que dispara la entrega
-	// de clave off-chain (paso 5): la app de la org dueña del recurso lo
-	// escucha y envuelve la clave AES para requesterOrg.
+	// EventAccessPermitted dispara la entrega de clave off-chain (paso 5): la
+	// org dueña del recurso lo escucha y envuelve la clave AES para el
+	// solicitante.
 	EventAccessPermitted = "AccessPermitted"
 )
 
-// AccessLog es el registro de auditoría de cada evaluación de acceso, tanto
-// PERMIT como DENY. Se persiste siempre, nunca se sobreescribe (una clave por
-// TxID), así que además de estar en el historial del ledger cada decisión
-// tiene su propia entrada consultable por separado.
+// AccessLog es el registro de auditoría de cada evaluación de acceso, PERMIT o
+// DENY. Se guarda con una clave por TxID y nunca se sobreescribe.
 type AccessLog struct {
 	TxID string `json:"TxID"`
-	// FhirResourceID identifica el recurso PUNTUAL que se pidió. Antes la
-	// auditoría solo guardaba el resource type, así que quedaba constancia de
-	// que alguien accedió a "una Observation" del paciente pero no a cuál: con
-	// varios recursos del mismo tipo era imposible reconstruir qué se entregó.
+	// FhirResourceID identifica el recurso pedido, no solo su tipo.
 	FhirResourceID string `json:"FhirResourceID"`
 	Timestamp      string `json:"Timestamp"`
 	RequesterOrg   string `json:"RequesterOrg"`
-	// ResourceType y PatientIDHash se derivan del activo, no los manda el
-	// solicitante: así no puede pedir un recurso declarando el tipo o el
-	// paciente de otro para hacer coincidir un consentimiento que no aplica.
+	// ResourceType y PatientIDHash se derivan del activo y no del solicitante,
+	// para que no pueda hacer coincidir un consentimiento que no aplica.
 	ResourceType  string `json:"ResourceType"`
 	PatientIDHash string `json:"PatientIDHash"`
 	AssetOwnerOrg string `json:"AssetOwnerOrg"`
 	Decision      string `json:"Decision"`
 	Reason        string `json:"Reason"`
-	// RequesterCertPEM es el certificado X.509 (PEM) de quien firmó la tx,
-	// tal como lo ve el chaincode vía ctx.GetClientIdentity() — determinista,
-	// no es una llamada de red. Va también en el evento PERMIT para que la
-	// app de la org dueña del recurso pueda envolver la clave AES para el
-	// solicitante sin tener que salir a buscar su certificado a otro lado
-	// (paso 5).
+	// RequesterCertPEM es el certificado X.509 (PEM) del firmante. Va en el
+	// evento PERMIT para que la org dueña envuelva la clave AES sin buscarlo en
+	// otro lado (paso 5).
 	RequesterCertPEM string `json:"RequesterCertPEM"`
 }
 
@@ -57,42 +48,25 @@ func accessLogKey(txID string) string {
 	return accessLogKeyPrefix + txID
 }
 
-// CheckAccess evalúa ABAC con deny por defecto sobre UN recurso concreto: la
-// organización que somete la transacción pide acceso a fhirResourceID, y el
-// chaincode concede PERMIT solo si hay un Consent vigente (no revocado, no
-// vencido) que cubra el resource type de ESE activo para el paciente de ESE
-// activo. Cada evaluación queda registrada en el ledger para auditoría, con
-// PERMIT o DENY, el motivo y el recurso.
+// CheckAccess evalúa ABAC con deny por defecto sobre un recurso: da PERMIT solo
+// si la org solicitante tiene un Consent vigente que cubra el tipo del activo
+// para su paciente, y audita cada decisión en el ledger.
 //
-// Recibe el recurso y no el par (resourceType, patientIDHash) por dos razones.
-// Una es de auditoría: con el tipo solamente, el AccessLog no permitía saber
-// cuál de los recursos del paciente se accedió. La otra es de seguridad: si el
-// solicitante declara el tipo y el paciente, puede elegir los valores que hagan
-// coincidir un consentimiento que en realidad no cubre el recurso que va a
-// descargar. Derivándolos del activo, el ámbito del consentimiento y el recurso
-// entregado son necesariamente el mismo.
+// El tipo y el paciente se derivan del activo, y la org solicitante del MSPID
+// del firmante, nunca de argumentos: de lo contrario el solicitante podría
+// hacerse pasar por otra org o elegir valores que hagan coincidir un
+// consentimiento que no cubre el recurso.
 //
-// El consentimiento sigue siendo por (paciente, resource type) y no por
-// recurso, a propósito: clínicamente uno consiente categorías de información,
-// no resultados que todavía no existen. Lo que pasa a ser por recurso es la
-// EVALUACIÓN y su rastro — cada descarga es una decisión individual y auditada,
-// no un permiso general que después se usa N veces sin dejar huella.
-//
-// La organización solicitante se toma de ctx.GetClientIdentity().GetMSPID()
-// — nunca de un argumento — porque si fuera un parámetro cualquier org
-// podría pasar el MSPID de otra y leer si esa otra org tiene o no
-// consentimiento sobre un paciente (fuga de información vía el resultado/
-// evento), o directamente disparar entrega de clave a nombre ajeno.
+// El consentimiento es por (paciente, resource type) porque se consienten
+// categorías de información; la evaluación y su auditoría son por recurso.
 func (s *SmartContract) CheckAccess(ctx contractapi.TransactionContextInterface, fhirResourceID string) (string, error) {
 	if fhirResourceID == "" {
 		return "", fmt.Errorf("fhirResourceID es obligatorio")
 	}
 
-	// Un pedido sobre un activo que no existe no se audita: se rechaza como
-	// error. El AccessLog es el rastro de decisiones sobre recursos reales, y
-	// registrar cada identificador mal tipeado lo llenaría de ruido sin agregar
-	// información (los metadatos de los activos ya son públicos en el canal,
-	// así que sondear identificadores no revela nada que no se pueda listar).
+	// Un activo inexistente se rechaza como error y no se audita: el AccessLog
+	// registra decisiones sobre recursos reales, y sondear identificadores no
+	// revela nada porque los metadatos ya son públicos en el canal.
 	asset, err := readAsset(ctx, fhirResourceID)
 	if err != nil {
 		return "", err
@@ -120,13 +94,9 @@ func (s *SmartContract) CheckAccess(ctx contractapi.TransactionContextInterface,
 	}
 	now := txTimestamp.AsTime()
 
-	// Primer filtro: la org tiene que estar habilitada en el bus. Una clínica
-	// dada de baja puede seguir teniendo consentimientos viejos sin revocar (o
-	// carreras entre la revocación y la baja de membresía), y sin este chequeo
-	// alcanzaría con que su peer siguiera en pie para obtener un PERMIT. Se
-	// resuelve como DENY y no como error para que quede el rastro en la
-	// auditoría: un intento de acceso de una institución dada de baja es
-	// justamente lo que interesa poder demostrar después.
+	// La org tiene que estar activa en el bus: una clínica dada de baja puede
+	// conservar consentimientos sin revocar. Se resuelve como DENY y no como
+	// error para que el intento quede auditado.
 	requesterActiva, err := isClinicActive(ctx, requesterOrg)
 	if err != nil {
 		return "", err

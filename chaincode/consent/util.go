@@ -9,10 +9,9 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// getAllByPrefix recorre el world state por rango de prefijo y deserializa
-// cada valor como T. Devuelve slice inicializado (nunca nil): nil serializa
-// a JSON "null" y el schema de contractapi exige "array" (mismo bug ya
-// corregido en RevokeConsent).
+// getAllByPrefix recorre el world state por prefijo y deserializa cada valor
+// como T. Devuelve un slice vacío y no nil, porque nil serializa a JSON "null"
+// y el schema de contractapi exige "array".
 func getAllByPrefix[T any](ctx contractapi.TransactionContextInterface, prefix string) ([]*T, error) {
 	iterator, err := ctx.GetStub().GetStateByRange(prefix, prefix+"￿")
 	if err != nil {
@@ -35,9 +34,8 @@ func getAllByPrefix[T any](ctx contractapi.TransactionContextInterface, prefix s
 	return out, nil
 }
 
-// dedupSorted normaliza una lista de resource types: recorta espacios,
-// descarta vacíos, quita duplicados y ordena. El orden fijo es lo que hace
-// determinista el JSON resultante (la iteración de un map en Go no lo es).
+// dedupSorted recorta espacios, descarta vacíos, quita duplicados y ordena.
+// El orden fijo hace determinista el JSON (la iteración de un map no lo es).
 func dedupSorted(items []string) []string {
 	set := make(map[string]struct{}, len(items))
 	for _, it := range items {

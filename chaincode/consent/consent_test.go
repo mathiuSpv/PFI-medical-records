@@ -1,8 +1,7 @@
 package consent_test
 
-// Invariantes de consentimiento y del registro de instituciones. Son reglas de
-// autorización: lo que se prueba acá no es que el código corra, sino que
-// RECHACE lo que tiene que rechazar.
+// Invariantes de consentimiento y del registro de instituciones: se verifica
+// que el chaincode rechace lo que debe rechazar.
 
 import (
 	"encoding/json"
@@ -82,8 +81,8 @@ func TestRevocacionParcialDejaElRestoVigente(t *testing.T) {
 	}
 }
 
-// La revocación total no borra: deja el registro marcado, y el ledger conserva
-// las versiones. Es la base de la auditoría de consentimiento.
+// La revocación total no borra: marca el registro y el ledger conserva las
+// versiones.
 func TestRevocarNoBorraElConsentimiento(t *testing.T) {
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).otorgar("paciente-1", orgB, []string{"Observation"}, enUnAnio(h.now))
@@ -98,8 +97,7 @@ func TestRevocarNoBorraElConsentimiento(t *testing.T) {
 	if !c.Revoked {
 		t.Error("debía quedar marcado como revocado")
 	}
-	// nil serializaría a JSON null y el schema de contractapi exige array: el
-	// bug ya estaba corregido y este test lo fija.
+	// nil serializaría a JSON null y el schema de contractapi exige array.
 	crudo, _ := json.Marshal(c)
 	if strings.Contains(string(crudo), `"ResourceTypes":null`) {
 		t.Error("ResourceTypes no puede serializar a null, tiene que ser []")

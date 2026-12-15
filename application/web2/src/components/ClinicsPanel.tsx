@@ -1,14 +1,6 @@
-// Alta y baja de instituciones del bus.
-//
-// No es un ABM contra una tabla: cada alta crea una organización Fabric real
-// (MSP y peer propios) y la incorpora a canal-nacional con una actualización
-// de configuración firmada por las clínicas que ya estaban; la baja hace el
-// camino inverso. Tarda ~30-40 s, así que el panel escucha el progreso por SSE
-// y lo va mostrando en vez de dejar un spinner mudo.
-//
-// Se muestran las dos vistas del estado por separado —registro local y registro
-// on-chain— porque pueden discrepar, y esa discrepancia es justamente lo que
-// hay que poder ver (p.ej. una clínica en el canal pero sin registrar).
+// Cada alta crea una org Fabric (MSP y peer propios) y la suma a canal-nacional
+// con una actualización de configuración; tarda ~30-40 s.
+// Registro local y on-chain se muestran por separado porque pueden discrepar.
 import { useState } from 'react'
 import { api, msgError, nombreJurisdiccion, useSSE } from '../api'
 import type { ClinicView, SseMessage } from '../types'
@@ -21,8 +13,7 @@ import { Badge, Columnas, Confirmar, Hint, OrgName, Panel, Result, labelCls, tdC
 import Dropdown from './Dropdown'
 
 function EstadoBadge({ estado }: { estado?: string }) {
-  // El ámbar queda solo para "denegado" (marca.tex): sin registro y baja van en
-  // gris, y la palabra dice cuál es.
+  // El ámbar se reserva para "denegado": sin registro y baja van en gris.
   if (!estado) return <Badge tone="neutral">sin registro</Badge>
   const activa = estado === 'activa' || estado === 'ACTIVA'
   return <Badge tone={activa ? 'permit' : 'neutral'}>{activa ? 'activa' : 'baja'}</Badge>
@@ -63,9 +54,8 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
     }
   }
 
-  // Se ofrecen las jurisdicciones que ya tienen canal provincial (alguna clínica
-  // activa en ellas). Una jurisdicción nueva —que addOrg.sh sí sabe crear, con
-  // su canal— se da de alta por la API; el formulario no la ofrece.
+  // Solo jurisdicciones que ya tienen canal provincial. Una nueva (addOrg.sh
+  // crea su canal) se da de alta por la API.
   const jurisdicciones = [...new Set(
     clinics.filter((c) => c.activa && c.jurisdiccion).map((c) => c.jurisdiccion as string),
   )]
@@ -81,8 +71,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
     setJurisdiccion('')
   })
 
-  // El motivo lo pone el backend por default: la baja se decide con el botón y
-  // el porqué no se pedía en ningún flujo real, era un campo libre de más.
+  // El motivo de la baja lo completa el backend.
   const baja = (c: ClinicView) => correr(`Dando de baja a ${c.label}`, () => api(`/clinics/${c.key}/baja`, {}))
 
   const activas = clinics.filter((c) => c.activa).length
@@ -100,9 +89,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
         </TableHeader>
         <TableBody>
           {clinics.map((c) => {
-            // Una clínica dada de baja se marca con un fondo tenue y su badge, no
-            // bajándole la opacidad al texto: eso rompería el contraste justo en
-            // la fila que hay que poder leer.
+            // Fondo tenue y no opacidad en el texto, para no perder contraste.
             const tenue = cn(tdCls, !c.activa && 'bg-muted')
             return (
               <TableRow key={c.key} className="hover:bg-transparent">
@@ -178,8 +165,7 @@ export default function ClinicsPanel({ clinics, onChanged }: Props) {
       {error && <Result kind="error">{error}</Result>}
 
       {progreso.length > 0 && (
-        // Progreso del alta/baja: llega por SSE línea por línea mientras corre el
-        // script, para que se vea en qué paso está y no parezca colgado.
+        // Progreso del script de alta/baja, línea por línea por SSE.
         <ol className="mt-2.5 flex list-decimal flex-col gap-0.5 rounded-lg border bg-background py-2.5 pl-7 pr-3 font-mono text-[11.5px] text-muted-foreground">
           {progreso.map((p, i) => (
             <li key={i} className={p.estado ? LOG_COLOR[p.estado] : undefined}>{p.linea}</li>

@@ -1,12 +1,8 @@
 package consent_test
 
-// Contrato de entrada del chaincode: qué argumentos rechaza y por qué.
-//
-// Un chaincode no puede confiar en que la capa de aplicación valide por él. Es
-// la última frontera antes del ledger, y lo que acepte queda escrito de forma
-// inmutable: un activo con el identificador de paciente vacío, o un
-// consentimiento con un vencimiento que no se puede interpretar, no se corrigen
-// después. Estos casos fijan esa frontera.
+// Contrato de entrada del chaincode: qué argumentos rechaza. No puede delegar
+// la validación en la aplicación porque lo que acepta queda escrito de forma
+// inmutable en el ledger.
 
 import (
 	"testing"
@@ -39,8 +35,7 @@ func TestLaEmisionExigeTodosSusArgumentos(t *testing.T) {
 }
 
 func TestNoSePuedeEmitirDosVecesElMismoActivo(t *testing.T) {
-	// La reemisión sobre el mismo identificador sobrescribiría la referencia
-	// anterior, que es justamente lo que la inmutabilidad debe impedir.
+	// Reemitir el mismo identificador sobrescribiría la referencia anterior.
 	h := newHarness(t).registrar(orgA)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1")
 
