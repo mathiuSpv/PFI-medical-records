@@ -1,22 +1,14 @@
-/* Consola Medambar. Sigue la identidad del informe (secciones/negocio/marca.tex
-   y su maqueta imagenes/marca/medambar-aplicacion.svg): fondo niebla, azul
-   institucional para la jerarquía y el texto, verde verificación para lo
-   permitido y ámbar SOLO para el acceso denegado. Nada de
-   color decorativo, degradés ni brillos: la marca tiene que leerse confiable e
-   institucional, no cripto.
-
-   Contraste (medido): texto #1F3A5F 11.5:1 sobre blanco y 10.7:1 sobre niebla;
-   secundario #5B6770 5.8:1 / 5.4:1; verde de texto #1E7268 5.7:1; rojo de
-   acciones destructivas #B42318 6.6:1; borde de controles #7D8A95 3.5:1
-   (WCAG 1.4.11). El ámbar (2.2:1) y el verde de marca (3.3:1) no van como texto:
-   marcan el estado con un punto y la palabra va en el color de texto. */
+/* Paleta de secciones/negocio/marca.tex: ámbar solo para acceso denegado.
+   Contraste: texto #1F3A5F 11.5:1 (10.7:1 sobre niebla); secundario #5B6770 5.8:1;
+   verde de texto #1E7268 5.7:1; rojo #B42318 6.6:1; borde de controles #7D8A95 3.5:1
+   (WCAG 1.4.11). El ámbar (2.2:1) y el verde de marca (3.3:1) no se usan como texto. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/manrope/wght.css";
 
-/* Los dark: de shadcn solo aplican bajo .dark, que la consola no usa: el tema
-   claro no cambia con la preferencia del sistema. */
+/* Los dark: de shadcn solo aplican bajo .dark, que no se usa: el tema no sigue
+   la preferencia del sistema. */
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -67,7 +59,7 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Colores propios de Medambar que shadcn no tiene: estados, barra y diagrama. */
+/* Colores propios que shadcn no tiene. */
 @theme {
   --color-field: #ffffff;         /* fondo de inputs y selects */
   --color-line: #8795a1;          /* trazos del diagrama */
@@ -80,7 +72,6 @@
   --color-alerta-tint: #fdf3e3;
   --color-neutro: #8795a1;        /* baja, revocado, vencido, caído, sin registro */
   --color-destructive-tint: #fdecea;
-  /* Barra superior liviana: blanca con una línea fina al pie. */
   --color-bar: #ffffff;
   --color-bar-ink: #1f3a5f;       /* solapa activa: 11.5:1 */
   --color-bar-muted: #5b6770;     /* solapas en reposo: 5.8:1 */
@@ -100,19 +91,15 @@
     font-feature-settings: 'cv11', 'ss01';
   }
   h1, h2, h3 { letter-spacing: -0.011em; }
-  /* Cifras alineadas en tablas, fechas y números de bloque. */
   table, time, dd { font-variant-numeric: tabular-nums; }
   code { font-family: var(--font-mono); font-size: 12px; }
   ::placeholder { color: var(--muted-foreground); opacity: 1; }
 
-  /* Superficies que dibuja el navegador: selección, cursor y scrollbars toman
-     la paleta en vez del azul y el gris del sistema. */
   ::selection { background: #c9d6e2; color: var(--foreground); }
   html { scrollbar-color: #b8c6d4 transparent; }
   input, textarea { caret-color: var(--primary); }
 
-  /* shadcn ya dibuja su anillo de foco en botones e inputs; acá solo lo que
-     no es un componente suyo. */
+  /* Foco para lo que no es componente de shadcn (que ya dibuja el suyo). */
   :where(summary):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

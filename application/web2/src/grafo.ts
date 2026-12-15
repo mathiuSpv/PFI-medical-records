@@ -1,19 +1,6 @@
-// Grafo de trazabilidad del activo médico digital.
-//
-// El modelo tiene DOS entidades y UNA relación: la institución emitió el
-// documento. Nada más se dibuja.
-//
-// La decisión de fondo: la unidad de auditoría no es el nodo ni una arista por
-// acceso, es la relación de emisión. Cada EMITIÓ carga el documento entero y su
-// historial completo de accesos — quién lo pidió, cuándo, qué respondió el
-// chaincode, con qué motivo, bajo qué consentimiento y con qué TxID, cada
-// evaluación por separado. Abrir esa única línea reconstruye toda la vida del
-// documento.
-//
-// Una arista por solicitud, que es lo que se probó antes, multiplica las líneas
-// entre los mismos nodos y obliga a recorrer el dibujo para juntar lo que
-// conviene leer de una sola vez. El paciente y el CID de IPFS, por lo mismo,
-// son propiedades y no nodos.
+// Grafo de trazabilidad: nodos institución y activo, y una sola relación
+// (EMITIÓ). Cada arista EMITIÓ lleva el historial completo de accesos al
+// documento; paciente y CID son propiedades, no nodos.
 
 // ---------------------------------------------------------------------------
 // Construcción
@@ -55,15 +42,13 @@ export interface GraphNode {
   color?: string;
   baja?: boolean;
   props: Record<string, string | undefined>;
-  // Capa en la que se dibuja (la elige GraphPanel).
   capa?: string;
-  // Layout: lo escribe el motor de fuerzas.
   x: number;
   y: number;
   dx: number;
   dy: number;
   fijo?: boolean;
-  // Solo durante acomodar(): el nodo conserva su lugar previo y no se mueve.
+  // Solo durante acomodar(): conserva su lugar previo.
   anclado?: boolean;
   gravedadY?: number;
   bandTop?: number;
@@ -102,8 +87,7 @@ function estadoConsentimiento(c: Consent | undefined) {
 }
 
 
-// construirGrafo arma el grafo desde las cuatro fuentes del BFF. Tolera que
-// cualquiera venga null (todavía cargando) devolviendo lo que se pueda.
+// Cualquier fuente puede venir null (todavía cargando).
 export interface FuentesGrafo {
   clinics: ClinicView[] | null;
   assets: Asset[] | null;
@@ -117,8 +101,7 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
   const aristas: GraphEdge[] = [];
   const nombreOrg = etiquetaOrg ?? ((msp: string) => msp);
 
-  // Los consentimientos no se dibujan: se consultan para explicar por qué una
-  // solicitud terminó como terminó, que es donde aportan.
+  // Los consentimientos no se dibujan: se usan para explicar cada solicitud.
   const consentPorClave = new Map<string, Consent>();
   for (const c of consents ?? []) {
     consentPorClave.set(`${c.PatientIDHash}|${c.GrantedToOrg}`, c);
@@ -128,9 +111,8 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
     nodos.set(idOrg(c.mspId), {
       id: idOrg(c.mspId),
       tipo: 'org',
-      // Capas a las que pertenece: toda institución es miembro del canal
-      // nacional, y además del de su provincia si tiene una. Un nodo puede
-      // verse en más de una capa.
+      // Toda institución está en el canal nacional y, si tiene, en el de su
+      // provincia.
       capas: ['nacional', ...(c.jurisdiccion ? [c.jurisdiccion] : [])],
       etiqueta: c.label ?? c.nombre ?? c.mspId,
       color: c.color,
@@ -148,9 +130,8 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
 
   for (const a of assets ?? []) {
     pacientePorActivo.set(a.FhirResourceID, a.PatientIDHash);
-    // El activo vive en su canal de ORIGEN (su provincia), y además en el
-    // nacional si ascendió (se publicó su referencia allí, _channel nacional)
-    // o si nació nacional.
+    // El activo está en su canal de origen y además en el nacional si se
+    // publicó su referencia allí (_channel nacional).
     const origen = (!a.OriginChannel || a.OriginChannel === 'canal-nacional')
       ? 'nacional'
       : a.OriginChannel.replace(/^canal-/, '');
@@ -188,15 +169,13 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
           'CID en IPFS': a.IpfsCid,
           'Fecha de emisión': fmtFecha(a.Timestamp),
         },
-        // Lo carga el bloque de abajo, una vez agrupados los accesos.
+        // Se completa más abajo, al agrupar los accesos.
         solicitudes: [],
       });
     }
   }
 
-  // Los accesos se agrupan por (solicitante, documento) y se cuelgan de la
-  // relación de emisión de ese documento. No se pierde nada: cada evaluación
-  // queda con su decisión, su motivo y su TxID.
+  // Accesos agrupados por (solicitante, documento) en la arista de emisión.
   const pedidos = new Map<string, { evaluaciones: Evaluacion[] }>();
   for (const l of logs ?? []) {
     if (!l.FhirResourceID || !nodos.has(idAct(l.FhirResourceID))) continue;
@@ -227,11 +206,10 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
 
     emision.solicitudes.push({
       solicitante: nombreOrg(msp),
-      // El resultado vigente es el de la última evaluación: si el
-      // consentimiento se revocó después de un PERMIT, lo que corresponde
-      // mostrar es el DENY posterior.
+      // Vale la última evaluación: si se revocó después de un PERMIT,
+      // corresponde el DENY posterior.
       resultado: ultima.decision,
-      motivo: ultima.motivo || (ultima.decision === 'PERMIT' ? 'consentimiento vigente y alcanzando el tipo' : '—'),
+      motivo: ultima.motivo || (ultima.decision === 'PERMIT' ? 'consentimiento vigente para este tipo' : '—'),
       consentimiento: cons
         ? `${estadoConsentimiento(cons)} · ${cons.ResourceTypes?.length ? cons.ResourceTypes.join(', ') : 'sin tipos'} · vence ${fmtDia(cons.Expiry)}`
         : 'no existe',
@@ -249,8 +227,7 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
     a.detalle = n === 0 ? 'sin accesos' : `${n} acceso${n > 1 ? 's' : ''}${rechazadas ? ` · ${rechazadas} denegado${rechazadas > 1 ? 's' : ''}` : ''}`;
   }
 
-  // capas = niveles presentes (unión de las capas de cada nodo), nacional
-  // primero y provincias alfabéticas. Es la lista que ofrece el selector.
+  // Nacional primero y provincias en orden alfabético.
   const presentes = new Set<string>();
   for (const n of nodos.values()) for (const c of n.capas) presentes.add(c);
   const provincias = [...presentes].filter((c) => c !== 'nacional').sort();
@@ -263,29 +240,22 @@ export function construirGrafo({ clinics, assets, consents, logs, etiquetaOrg }:
 // Motor de fuerzas
 // ---------------------------------------------------------------------------
 //
-// Fruchterman-Reingold simplificado: repulsión entre todos los pares, atracción
-// por arista y una gravedad suave al centro para que los componentes sueltos no
-// se vayan al infinito. La temperatura baja en cada tick y limita cuánto se
-// puede mover un nodo, que es lo que hace que el layout converja en vez de
-// oscilar.
-//
-// El costo es O(n²) por tick. Con las magnitudes de este prototipo —decenas de
-// nodos— eso es irrelevante, y evita la complejidad de un quadtree.
+// Fruchterman-Reingold simplificado. O(n²) por tick: con decenas de nodos no
+// hace falta un quadtree.
 
 const TEMP_INICIAL = 0.16;
 const ENFRIAMIENTO = 0.985;
 const TEMP_MINIMA = 0.0015;
 
-// Posiciones iniciales en círculo y no al azar: el layout converge parecido en
-// cada corrida, así que volver a abrir la solapa no reordena todo el grafo.
+// Posiciones iniciales deterministas para que el layout salga igual en cada
+// corrida.
 export function posicionesIniciales(nodos: GraphNode[], ancho: number, alto: number, capas: string[] = []) {
   const bandas = capas.length || 1;
   const bandH = alto / bandas;
   const idxDe = new Map(capas.map((c, i) => [c, i] as const));
 
-  // Cada nodo cae en la banda de su capa; se reparte en X dentro de ella y
-  // arranca en el centro vertical de la banda. bandTop/bandBot acotan su
-  // movimiento vertical (dejando arriba lugar para el rótulo de la banda).
+  // bandTop/bandBot acotan el movimiento vertical y dejan lugar arriba para el
+  // rótulo de la banda.
   const porBanda = new Map<number, GraphNode[]>();
   for (const n of nodos) {
     const b = idxDe.get(n.capa ?? '') ?? 0;
@@ -302,20 +272,18 @@ export function posicionesIniciales(nodos: GraphNode[], ancho: number, alto: num
       n.bandY = (n.bandTop + n.bandBot) / 2;
       n.x = ancho * ((i + 1) / (grupo.length + 1));
       n.y = n.bandY;
-      // Margen propio de cada nodo: acotar por el radio dejaba los rótulos
-      // colgando fuera del lienzo, porque el texto es bastante más ancho que el
-      // círculo. ~5.9 px por carácter a 11 px de fuente, la mitad para cada lado.
+      // El margen contempla el ancho del rótulo, más ancho que la figura:
+      // ~5.9 px por carácter a 11 px, la mitad para cada lado.
       n.margenX = Math.max(r, (String(n.etiqueta ?? '').length * 5.9) / 2) + 4;
       n.margenY = r + (n.subtipo ? 31 : 19);
-      // Con una sola capa a la vista no hay franjas que separar: la gravedad
-      // vertical fuerte apilaba todos los nodos en una fila a media altura.
+      // Con una sola capa, una gravedad vertical fuerte apila los nodos en una fila.
       n.gravedadY = bandas === 1 ? 0.02 : 0.09;
     });
   }
   return TEMP_INICIAL;
 }
 
-// tick avanza un paso y devuelve la temperatura nueva. Muta x/y de los nodos.
+// Muta x/y de los nodos y devuelve la temperatura nueva.
 export function tick(nodos: GraphNode[], aristas: GraphEdge[], temp: number, ancho: number, alto: number) {
   const n = nodos.length;
   if (n === 0) return TEMP_MINIMA;
@@ -333,8 +301,8 @@ export function tick(nodos: GraphNode[], aristas: GraphEdge[], temp: number, anc
       let dx = a.x - b.x;
       let dy = a.y - b.y;
       let d2 = dx * dx + dy * dy;
-      // Dos nodos exactamente encima no tienen dirección de separación: se les
-      // da un empujón determinista según el índice en vez de uno al azar.
+      // Nodos superpuestos no tienen dirección de separación: empujón
+      // determinista según el índice.
       if (d2 < 0.01) {
         dx = (i - j) * 0.1 || 0.1;
         dy = 0.1;
@@ -363,9 +331,7 @@ export function tick(nodos: GraphNode[], aristas: GraphEdge[], temp: number, anc
     b.dx += ux; b.dy += uy;
   }
 
-  // Gravedad: en X hacia el centro (mantiene el grafo centrado); en Y hacia el
-  // centro de SU banda, con fuerza mayor, para que cada capa quede separada en
-  // su franja en vez de mezclarse con las otras.
+  // Gravedad: en X al centro del lienzo; en Y, más fuerte, al centro de la banda.
   const cx = ancho / 2;
   for (const nd of nodos) {
     const by = nd.bandY ?? alto / 2;
@@ -384,31 +350,23 @@ export function tick(nodos: GraphNode[], aristas: GraphEdge[], temp: number, anc
     nd.x += mx;
     nd.y += my;
     energia += mx * mx + my * my;
-    // Se acota por el margen del nodo —que contempla el ancho del rótulo— y no
-    // por su radio: así el texto entra entero en el lienzo.
     const margenX = nd.margenX ?? TIPOS[nd.tipo].radio + 8;
     const margenY = nd.margenY ?? TIPOS[nd.tipo].radio + 8;
     nd.x = Math.max(margenX, Math.min(ancho - margenX, nd.x));
-    // Vertical: acotado a SU banda, no al lienzo entero, para que no se escape
-    // a la franja de otra capa.
     const bt = nd.bandTop ?? (TIPOS[nd.tipo].radio + 6);
     const bb = nd.bandBot ?? (alto - margenY);
     nd.y = Math.max(bt, Math.min(bb, nd.y));
   }
 
-  // Si el movimiento total ya es despreciable, se corta antes de agotar el
-  // enfriamiento: no tiene sentido seguir gastando frames.
+  // Corta antes si el movimiento ya es despreciable.
   if (energia / n < 0.02) return TEMP_MINIMA;
   return Math.max(temp * ENFRIAMIENTO, TEMP_MINIMA);
 }
 
 export const estaQuieto = (temp: number) => temp <= TEMP_MINIMA;
 
-// separar resuelve las superposiciones que la simulación deja: las fuerzas
-// miran los centros, pero lo que se pisa son los rótulos, bastante más anchos
-// que el círculo. Cada nodo ocupa una caja (su ancho de rótulo × figura más
-// texto) y, mientras dos cajas se crucen, se empujan por el eje de menor
-// penetración. Lo que el usuario soltó a mano (fijo) no se mueve.
+// Las fuerzas miran centros pero se pisan los rótulos: se separan las cajas por
+// el eje de menor penetración. Los nodos fijos no se mueven.
 function separar(nodos: GraphNode[], ancho: number, alto: number) {
   const caja = (n: GraphNode) => {
     const r = TIPOS[n.tipo].radio;
@@ -433,7 +391,6 @@ function separar(nodos: GraphNode[], ancho: number, alto: number) {
         const py = Math.min(ca.y1, cb.y1) - Math.max(ca.y0, cb.y0);
         if (px <= 0 || py <= 0) continue;
         movio = true;
-        // Se reparte el empujón entre los dos, salvo que uno esté fijo.
         const fa = a.fijo ? 0 : b.fijo ? 1 : 0.5;
         const fb = 1 - fa;
         if (py < px) {
@@ -453,17 +410,9 @@ function separar(nodos: GraphNode[], ancho: number, alto: number) {
   }
 }
 
-// acomodar corre la simulación entera de una y devuelve los nodos ya ubicados.
-//
-// Se resolvió así en vez de animar la convergencia: ver el grafo sacudirse
-// durante un par de segundos hasta encontrar su lugar no aporta nada y se ve
-// mal. Con las magnitudes de este prototipo el cálculo completo tarda menos que
-// un frame, así que el usuario ve el resultado directamente.
-// previas (opcional): posiciones de un layout anterior, { id -> {x, y, fijo} },
-// ya llevadas a este ancho/alto. Esos nodos arrancan donde estaban y quedan
-// anclados durante la simulación: así un activo nuevo se acomoda alrededor de
-// lo que ya se veía en vez de que el resto del grafo se reordene, y sobre todo
-// sin caer encima de un nodo que conservó su lugar.
+// Corre la simulación completa sin animar (tarda menos que un frame).
+// previas: posiciones ya escaladas; esos nodos quedan anclados y los nuevos se
+// acomodan alrededor.
 export type PosicionPrevia = { x: number; y: number; fijo?: boolean };
 
 export function acomodar(

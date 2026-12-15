@@ -1,6 +1,6 @@
 // Selector de una opción: envoltorio de shadcn Select con la API simple
-// { value, label }. Radix no admite items con value '' (es el "sin selección"),
-// así que la opción vacía se traduce a un centinela interno.
+// { value, label }. Radix no admite items con value '' (es el "sin selección"):
+// la opción vacía se traduce a un centinela interno.
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 

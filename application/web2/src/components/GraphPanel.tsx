@@ -1,11 +1,5 @@
-// Vista de grafo: la trazabilidad de cada activo médico digital.
-//
-// Dos entidades y una relación: la institución emitió el documento. Todo lo
-// auditable —quién lo pidió, cuándo, qué respondió el chaincode y bajo qué
-// consentimiento— vive dentro de esa línea, no como aristas aparte.
-//
-// El layout NO se anima: se calcula entero y se pinta ya acomodado. Ver el
-// grafo sacudirse hasta encontrar su lugar no aporta y se ve mal.
+// Una sola relación (institución emitió documento); accesos y consentimientos
+// van como datos de esa arista. El layout se calcula entero, sin animar.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { Maximize2, Minimize2, RefreshCw } from 'lucide-react'
@@ -19,12 +13,8 @@ import { cn } from '@/lib/utils'
 import { Hint, Panel, Prop, Props, labelCls } from '../ui'
 import Dropdown from './Dropdown'
 
-// El viewBox se hace del tamaño real del lienzo, medido: una unidad del dibujo
-// es un píxel en pantalla. Con un ancho fijo el mapa se achicaba hasta ser
-// ilegible en un celular y se agrandaba en pantalla completa, con rótulos de
-// tamaños distintos según dónde se mirara. El alto arranca bajo y crece con la
-// cantidad de nodos (con 30 y pico apretados en 440 px los rótulos se pisan);
-// en pantalla completa es el de la ventana.
+// El viewBox mide lo mismo que el lienzo (1 unidad = 1 px) para que los rótulos
+// no cambien de tamaño. El alto crece con los nodos para que no se pisen.
 const W_INICIAL = 1120
 const W_MIN = 320
 const H_MIN = 440
@@ -32,9 +22,8 @@ const H_MAX = 900
 const altoPara = (nodos: number, ancho: number) =>
   Math.min(H_MAX, Math.max(H_MIN, 300 + nodos * 13 * Math.max(1, 700 / ancho)))
 
-// Distancia del centro del nodo a su borde en la dirección dada. El activo se
-// dibuja como rectángulo, así que un radio fijo dejaría la punta de la flecha
-// flotando o metida adentro según por dónde llegue.
+// Distancia del centro al borde en la dirección dada: el activo es un
+// rectángulo y con un radio fijo la flecha quedaría corrida.
 function radioBorde(nodo: GraphNode, dx: number, dy: number) {
   const t = TIPOS[nodo.tipo]
   if (nodo.tipo !== 'activo') return t.radio
@@ -50,8 +39,7 @@ type Arrastre =
   | { tipo: 'nodo'; id: string; dx: number; dy: number; x0: number; y0: number; movio: boolean; documento: string | null }
   | { tipo: 'lienzo'; x0: number; y0: number; vx: number; vy: number }
 
-// Rótulos del SVG: se perfilan con el color del lienzo para que se lean cuando
-// caen encima de una arista.
+// Perfilados con el color del lienzo para que se lean sobre una arista.
 const TEXTO_PERFILADO = 'pointer-events-none stroke-background stroke-[3px] [paint-order:stroke] [stroke-linejoin:round]'
 
 export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinics: ClinicView[]; tick: number; soloMapa?: boolean }) {
@@ -63,15 +51,14 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
   const [hover, setHover] = useState<string | null>(null)
   const [vista, setVista] = useState({ x: 0, y: 0, k: 1 })
   const [, setFrame] = useState(0)
-  // Capa de red seleccionada: se ve UNA sola capa a la vez. Por defecto la
-  // nacional (todas las instituciones son miembros del canal nacional).
+  // Se ve una sola capa a la vez. Por defecto la nacional, que incluye a todas
+  // las instituciones.
   const [capaSel, setCapaSel] = useState('nacional')
 
   const svgRef = useRef<SVGSVGElement>(null)
   const mundoRef = useRef<SVGGElement>(null)
   const nodosRef = useRef<GraphNode[]>([])
   const lienzoRef = useRef<HTMLDivElement>(null)
-  // Con qué tamaño, y con qué datos, se calculó el layout que está a la vista.
   const layoutRef = useRef({ W: 0, H: 0, completo: false })
   const arrastreRef = useRef<Arrastre | null>(null)
 
@@ -82,8 +69,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
     const ro = new ResizeObserver(([entrada]) => {
       const w = Math.round(entrada.contentRect.width)
       const h = Math.round(entrada.contentRect.height)
-      // Se ignoran variaciones de un par de píxeles (scrollbars, redondeos):
-      // cada cambio de tamaño reescala el dibujo.
+      // Se ignoran variaciones de pocos píxeles (scrollbars, redondeos).
       setTam((t) => (Math.abs(t.w - w) < 4 && Math.abs(t.h - h) < 4 ? t : { w, h }))
     })
     ro.observe(el)
@@ -101,12 +87,9 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
     [clinics, assets, consents, logs],
   )
 
-  // La capa activa es la elegida si existe; si no (p.ej. quedó seleccionada una
-  // provincia que ya no tiene nodos), cae a la primera disponible.
+  // Si la capa elegida ya no tiene nodos, cae a la primera disponible.
   const capaActiva = grafoFull.capas.includes(capaSel) ? capaSel : (grafoFull.capas[0] ?? 'nacional')
 
-  // Vista del grafo: SÓLO la capa activa. Cada nodo que pertenece a esa capa se
-  // ubica en su (única) banda; las aristas quedan si ambos extremos están.
   const grafo = useMemo(() => {
     const nodos = grafoFull.nodos
       .filter((n) => n.capas.includes(capaActiva))
@@ -118,18 +101,13 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
 
   const cargando = !assets || !consents || !logs
 
-  // Ancho = el del lienzo. Alto: el de la ventana en pantalla completa; si no,
-  // crece con los nodos y reserva una franja por capa.
   const W = Math.max(W_MIN, tam.w || W_INICIAL)
   const H = soloMapa && tam.h > 0
     ? Math.max(tam.h, 320)
     : Math.max(altoPara(grafo.nodos.length, W), (grafo.capas.length || 1) * 170)
 
-  // El layout se resuelve completo antes de pintar. Las posiciones de los nodos
-  // que ya estaban se conservan (llevadas al tamaño actual): si no, emitir un
-  // activo o girar el celular reordenaría todo el grafo y se perdería la
-  // referencia visual. Un layout hecho mientras los datos todavía cargaban no
-  // cuenta como referencia: eran las instituciones solas.
+  // Se conservan las posiciones previas (escaladas) para no reordenar todo al
+  // emitir o rotar. Un layout hecho durante la carga no cuenta como previo.
   useEffect(() => {
     const prev = layoutRef.current
     const sx = prev.W ? W / prev.W : 1
@@ -153,8 +131,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
     setFrame((f) => f + 1)
   }, [grafo, W, H, cargando])
 
-  // Pantalla -> coordenadas del grafo. Se toma la matriz del grupo que lleva el
-  // transform de zoom/pan, así la conversión ya contempla la vista actual.
+  // Pantalla -> grafo, con la matriz del grupo que tiene el zoom/pan.
   const aMundo = (evt: { clientX: number; clientY: number }) => {
     const svg = svgRef.current
     const g = mundoRef.current
@@ -173,9 +150,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
       const arr = arrastreRef.current
       if (!arr) return
       if (arr.tipo === 'nodo') {
-        // Umbral: por debajo de 4 px el gesto sigue siendo un clic. Sin esto,
-        // el temblor de la mano al hacer clic ya contaba como arrastre y el
-        // nodo quedaba anclado sin que nadie lo pidiera.
+        // Por debajo de 4 px es un clic, no un arrastre.
         if (Math.hypot(evt.clientX - arr.x0, evt.clientY - arr.y0) < 4) return
         arr.movio = true
         const p = aMundo(evt)
@@ -183,8 +158,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
         if (!vivo) return
         vivo.x = p.x + arr.dx
         vivo.y = p.y + arr.dy
-        // Queda anclado donde se lo suelte, y nada más se mueve: recalcular el
-        // layout al soltar reacomodaba todo el grafo de golpe.
+        // Se ancla sin recalcular el layout, que movería todo el grafo.
         vivo.fijo = true
         setFrame((f) => f + 1)
       } else {
@@ -194,9 +168,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
     const soltar = () => {
       const arr = arrastreRef.current
       arrastreRef.current = null
-      // Clic sin arrastre sobre un documento: se abre su página. El nodo se
-      // comporta como la línea, que es lo que espera cualquiera que lo vea
-      // como un enlace al documento.
+      // Clic sin arrastre sobre un documento: abre su página, igual que la línea.
       if (arr?.tipo === 'nodo' && !arr.movio && arr.documento) {
         irA(rutaActivo(arr.documento))
       }
@@ -209,8 +181,8 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
     }
   }, [])
 
-  // Zoom con la rueda. Listener nativo y no-pasivo: el onWheel de React es
-  // pasivo y no deja hacer preventDefault, así que la página scrolleaba a la vez.
+  // Listener nativo no pasivo: el onWheel de React es pasivo y no permite
+  // preventDefault, y la página se desplazaría junto con el zoom.
   useEffect(() => {
     const svg = svgRef.current
     if (!svg) return undefined
@@ -259,10 +231,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
         )}
       >
         <div ref={lienzoRef} className={cn('relative min-w-0', soloMapa && 'min-h-0 w-full flex-1 overflow-hidden')}>
-          {/* Solo iconos: el rótulo comía ancho del lienzo. Llevan title y
-              aria-label porque un icono suelto no se lee ni con lector de
-              pantalla ni de un vistazo la primera vez. Flotan sobre el lienzo
-              porque son acciones sobre el mapa y no sobre el panel. */}
+          {/* Botones de solo icono: llevan title y aria-label para lectores de pantalla. */}
           <div className="absolute right-2.5 top-2.5 z-[2] flex gap-1.5">
             <Button
               variant="outline" size="icon-sm" className="bg-card text-[15px]"
@@ -270,8 +239,6 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             >
               <RefreshCw className="size-[15px]" />
             </Button>
-            {/* El mismo icono en los dos sentidos: lleva al mapa a pantalla
-                completa y, estando en ella, vuelve a la solapa Red de datos. */}
             <Button
               variant="outline"
               size="icon-sm"
@@ -289,10 +256,8 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             ref={svgRef}
             viewBox={`0 0 ${W} ${H}`}
             preserveAspectRatio="xMidYMid meet"
-            // touch-none: el arrastre lo maneja el componente, no el scroll.
-            // En pantalla completa el SVG sale del flujo: con h-auto su alto lo
-            // fija el aspect ratio del viewBox, que en una pantalla ancha da más
-            // alto que la pantalla y estira la página en vez de ajustarse.
+            // touch-none: el arrastre lo maneja el componente. En pantalla completa
+            // va absoluto: con h-auto el aspect ratio estiraría la página.
             className={cn(
               'block w-full cursor-grab touch-none rounded-lg border bg-background active:cursor-grabbing',
               soloMapa ? 'absolute inset-0 h-full' : 'h-auto',
@@ -311,9 +276,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
             </defs>
 
             <g ref={mundoRef} transform={`translate(${vista.x}, ${vista.y}) scale(${vista.k})`}>
-              {/* Bandas por capa: una franja por nivel (nacional arriba,
-                  provincias debajo). Van primero, detrás de aristas y nodos, y
-                  no capturan el puntero para no estorbar el arrastre. */}
+              {/* Las bandas no capturan el puntero para no estorbar el arrastre. */}
               {grafo.capas.map((capa, i) => {
                 const bandH = H / (grafo.capas.length || 1)
                 const top = i * bandH
@@ -358,11 +321,8 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                       className={cn('fill-none stroke-line', hover === clave ? 'stroke-[3.5px]' : 'stroke-[1.5px]')}
                       markerEnd="url(#punta-emitio)"
                     />
-                    {/* Franja invisible y ancha: una línea de 1.5 px es casi
-                        imposible de acertar con el mouse. Clic en la línea: se
-                        va a la página del documento, donde está el bloque de
-                        cada acceso. El stopPropagation del pointerdown evita
-                        que además arranque el pan del lienzo. */}
+                    {/* Franja invisible ancha para poder acertarle a la línea. El
+                        stopPropagation evita que arranque el pan del lienzo. */}
                     <line
                       x1={ix} y1={iy} x2={fx} y2={fy}
                       className="cursor-pointer stroke-transparent stroke-[14px]"
@@ -380,8 +340,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                 if (!p) return null
                 const t = TIPOS[n.tipo]
                 const elegido = sel?.id === n.id
-                // El círculo/hoja lleva un borde claro para despegarse de las
-                // aristas que le llegan por detrás; el elegido lo lleva oscuro.
+                // Borde claro para separarse de las aristas que llegan por detrás.
                 const borde = elegido ? 'stroke-foreground stroke-[3px]' : 'stroke-card stroke-2'
                 return (
                   <g
@@ -394,19 +353,14 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
                       arrastreRef.current = {
                         tipo: 'nodo', id: n.id, dx: p.x - q.x, dy: p.y - q.y,
                         x0: e.clientX, y0: e.clientY, movio: false,
-                        // Solo los documentos navegan; las instituciones se
-                        // inspeccionan en el panel de al lado.
                         documento: n.tipo === 'activo' ? n.etiqueta : null,
                       }
                       setSel(n)
                     }}
                     onDoubleClick={() => { p.fijo = false; setFrame((f) => f + 1) }}
                   >
-                    {/* El activo va como hoja y la institución como círculo: son
-                        las dos únicas entidades, y distinguirlas por forma se
-                        lee antes que por color. Una institución dada de baja se
-                        dibuja hueca: sigue en el grafo porque sus activos y
-                        consentimientos siguen existiendo, pero ya no opera. */}
+                    {/* Se distinguen por forma, no solo por color. Una institución dada
+                        de baja sigue en el grafo (hueca) porque sus activos siguen existiendo. */}
                     {n.tipo === 'activo' ? (
                       <rect
                         x={-t.radio} y={-t.radio * 0.72} width={t.radio * 2} height={t.radio * 1.44} rx="4"
@@ -434,8 +388,6 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
               })}
             </g>
 
-            {/* Lienzo vacío: sin esto queda un rectángulo en blanco y no se
-                distingue "todavía cargando" de "no pasó nada todavía". */}
             {grafo.nodos.length === 0 && (
               <text x={W / 2} y={H / 2} textAnchor="middle" className="fill-muted-foreground text-sm italic">
                 {cargando
@@ -452,8 +404,7 @@ export default function GraphPanel({ clinics, tick, soloMapa = false }: { clinic
           {!sel && (
             <>
               <h3 className="mb-1 text-sm">Referencias</h3>
-              {/* La referencia tiene que coincidir con lo que se dibuja: forma
-                  y color, no solo color. */}
+              {/* Tiene que coincidir con lo dibujado: forma y color. */}
               <ul className={cn('my-2.5 flex list-none gap-1.5 p-0 text-xs', soloMapa ? 'flex-row flex-wrap gap-x-[18px]' : 'flex-col')}>
                 <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full bg-primary" /> Institución</li>
                 <li className="flex items-center gap-2"><span className="size-3 flex-none rounded-full border-2 border-dashed border-neutro" /> Institución dada de baja</li>

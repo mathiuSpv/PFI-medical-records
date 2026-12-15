@@ -1,8 +1,5 @@
-// Formularios de emisión: para cada tipo de recurso FHIR, los campos que se le
-// piden al usuario, sus valores iniciales y cómo se arma el recurso con ellos.
-// El JSON que viaja sale de acá, así nadie tiene que editarlo a mano; los
-// estados y códigos ofrecidos son los de los ValueSet que valida el bus
-// (application/src/fhir-profiles.js), así que lo generado es conforme.
+// Formularios de emisión por tipo FHIR. Los estados y códigos ofrecidos son los
+// de los ValueSet que valida el bus (application/src/fhir-profiles.js).
 
 export const RESOURCE_TYPES = ['Observation', 'MedicationRequest', 'DiagnosticReport', 'Condition'] as const
 export type ResourceType = (typeof RESOURCE_TYPES)[number]
@@ -154,15 +151,13 @@ const PLANTILLAS: Record<ResourceType, Plantilla> = {
 export const camposDe = (tipo: ResourceType) => PLANTILLAS[tipo].campos
 export const valoresIniciales = (tipo: ResourceType) => PLANTILLAS[tipo].inicial()
 
-// Referencia FHIR al paciente: el id admite letras, números, '.' y '-' (hasta
-// 64), así que lo que escribe el usuario se normaliza a eso.
+// El id FHIR admite letras, números, '.' y '-' (hasta 64 caracteres).
 export const referenciaPaciente = (patientId: string) => {
   const id = patientId.trim().replace(/[^A-Za-z0-9.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
   return `Patient/${id || 'desconocido'}`
 }
 
-// Recurso final como JSON (los campos vacíos desaparecen: JSON.stringify omite
-// los undefined).
+// Los campos vacíos se omiten: JSON.stringify descarta los undefined.
 export function armarRecurso(tipo: ResourceType, valores: Valores, patientId: string): string {
   return JSON.stringify(PLANTILLAS[tipo].construir(valores, referenciaPaciente(patientId)), null, 2)
 }
