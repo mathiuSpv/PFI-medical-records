@@ -1,12 +1,8 @@
 package consent_test
 
-// Andamiaje de los tests: un world state en memoria detrás de los mocks
-// generados con counterfeiter, para que los tests se escriban como el flujo
-// real (emitir → otorgar → pedir acceso) en vez de programar retornos sueltos
-// método por método.
-//
-// Sin testify a propósito: la biblioteca estándar alcanza y el chaincode se
-// vendoriza, así que cada dependencia nueva es una que hay que arrastrar.
+// Andamiaje de los tests: un world state en memoria detrás de los mocks de
+// counterfeiter, para escribir los tests como el flujo real (emitir, otorgar,
+// pedir acceso). Sin testify porque el chaincode se vendoriza.
 
 import (
 	"encoding/json"
@@ -29,9 +25,8 @@ const (
 	orgC = "ClinicaCMSP"
 )
 
-// harness es una red de una sola transacción por vez: el world state persiste
-// entre llamadas, así que un test puede otorgar consentimiento y después pedir
-// acceso y ver el efecto, igual que en la red real.
+// harness ejecuta una transacción por vez sobre un world state que persiste
+// entre llamadas.
 type harness struct {
 	t       *testing.T
 	sc      *consent.SmartContract
@@ -41,15 +36,11 @@ type harness struct {
 	now     time.Time
 	txID    string
 	eventos map[string][]byte
-	// historial replica lo que el peer guarda por clave: cada PutState agrega
-	// una versión. Las queries de historial (GetClinicHistory,
-	// GetConsentHistory) leen de acá, no del world state, igual que en la red.
+	// historial guarda una versión por cada PutState, como el peer. Las
+	// queries de historial leen de acá y no del world state.
 	historial map[string][]*queryresult.KeyModification
-	// fallas inyectadas: prefijo de clave -> error a devolver. Permiten
-	// ejercitar las ramas de error de infraestructura, que son la mayor parte
-	// del código no cubierto y las que sostienen una garantía del Proyecto: si
-	// el world state falla, la operación tiene que abortar, nunca continuar a
-	// medias y dejar un registro inconsistente.
+	// fallas inyectadas por prefijo de clave, para verificar que ante un fallo
+	// del world state la operación aborta sin dejar un registro a medias.
 	fallaGet   map[string]error
 	fallaPut   map[string]error
 	fallaRango error
@@ -111,9 +102,8 @@ func newHarness(t *testing.T) *harness {
 	return h
 }
 
-// rango implementa GetStateByRange sobre el mapa. Devuelve las claves
-// ordenadas, como hace el peer: getAllByPrefix depende de eso para que la
-// salida del chaincode sea determinista.
+// rango implementa GetStateByRange sobre el mapa con las claves ordenadas, como
+// el peer; getAllByPrefix depende de ese orden para ser determinista.
 func (h *harness) rango(start, end string) (shim.StateQueryIteratorInterface, error) {
 	if h.fallaRango != nil {
 		return nil, h.fallaRango
@@ -175,18 +165,16 @@ func (h *harness) corromper(prefijo string) *harness {
 	return h
 }
 
-// versionHistorial inyecta una versión cruda en el historial de una clave, sin
-// pasar por PutState. Hace falta para construir estados que el flujo normal no
-// produce, como una versión sin valor: el peer la devuelve en casos de borrado
-// y el chaincode tiene que tolerarla.
+// versionHistorial agrega una versión cruda al historial sin pasar por
+// PutState, por ejemplo una versión sin valor como las que el peer devuelve en
+// borrados.
 func (h *harness) versionHistorial(key string, mod *queryresult.KeyModification) *harness {
 	h.historial[key] = append(h.historial[key], mod)
 	return h
 }
 
-// historia implementa GetHistoryForKey sobre las versiones acumuladas por
-// PutState. Una clave sin escrituras devuelve un iterador vacío, que es lo que
-// hace el peer: no es un error, es un historial de longitud cero.
+// historia implementa GetHistoryForKey. Una clave sin escrituras devuelve un
+// iterador vacío y no un error, como el peer.
 func (h *harness) historia(key string) (shim.HistoryQueryIteratorInterface, error) {
 	mods := h.historial[key]
 	i := 0
@@ -200,9 +188,8 @@ func (h *harness) historia(key string) (shim.HistoryQueryIteratorInterface, erro
 	}, nil
 }
 
-// historyIterator es un fake a mano y no un mock generado: la interfaz tiene
-// tres métodos y escribirla acá evita regenerar counterfeiter para el único
-// iterador que faltaba.
+// historyIterator es un fake escrito a mano para no regenerar counterfeiter por
+// una interfaz de tres métodos.
 type historyIterator struct {
 	hasNext func() bool
 	next    func() (*queryresult.KeyModification, error)
@@ -212,23 +199,20 @@ func (it *historyIterator) HasNext() bool                               { return
 func (it *historyIterator) Next() (*queryresult.KeyModification, error) { return it.next() }
 func (it *historyIterator) Close() error                                { return nil }
 
-// borrarEstado simula un DelState para poder ejercitar las ramas de lectura
-// sobre una clave inexistente sin tener que construir un harness aparte.
+// borrarEstado simula un DelState.
 func (h *harness) borrarEstado(key string) *harness {
 	delete(h.state, key)
 	return h
 }
 
-// as cambia quién firma la transacción. Es el eje de casi todos los tests: en
-// este chaincode la autorización sale siempre de la identidad que firma, nunca
-// de un argumento.
+// as cambia quién firma la transacción, que es de donde sale la autorización.
 func (h *harness) as(mspID string) *harness {
 	h.ident.MspID = mspID
 	return h
 }
 
-// tx avanza el TxID: el AccessLog usa una clave por transacción, así que sin
-// esto dos CheckAccess del mismo test se pisarían.
+// tx cambia el TxID: el AccessLog usa una clave por transacción y dos
+// CheckAccess con el mismo TxID se pisarían.
 func (h *harness) tx(id string) *harness {
 	h.txID = id
 	return h
@@ -239,8 +223,8 @@ func (h *harness) at(t time.Time) *harness {
 	return h
 }
 
-// registrar deja clínicas activas en el registro, que es la precondición de
-// casi todo el resto del chaincode. Restaura quién firmaba al terminar.
+// registrar deja clínicas activas en el registro. Restaura quién firmaba al
+// terminar.
 func (h *harness) registrar(msps ...string) *harness {
 	h.t.Helper()
 	quien := h.ident.MspID

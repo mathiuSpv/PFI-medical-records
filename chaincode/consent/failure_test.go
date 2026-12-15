@@ -1,18 +1,8 @@
 package consent_test
 
-// Propagación de fallos de infraestructura.
-//
-// Qué se prueba acá y por qué importa. El Proyecto apoya dos garantías en el
-// ledger: que todo acceso queda auditado y que ningún registro se altera
-// después de emitido. Las dos se caen de la misma manera, y en silencio, si el
-// chaincode continúa cuando el world state falla: una emisión que no pudo
-// escribir pero devuelve éxito deja a la institución creyendo que el activo
-// existe, y una evaluación de acceso que no pudo registrar la auditoría deja un
-// acceso sin rastro.
-//
-// Por eso cada operación tiene que abortar y propagar el error, nunca
-// degradarse. Estos casos inyectan el fallo en la capa de abajo y verifican
-// exactamente eso.
+// Propagación de fallos de infraestructura: si el world state falla, cada
+// operación debe abortar y propagar el error. Continuar dejaría emisiones que
+// reportan éxito sin haberse escrito o accesos sin auditar.
 
 import (
 	"errors"
@@ -138,9 +128,7 @@ func TestUnFalloDeEscrituraAbortaElAltaYLaBaja(t *testing.T) {
 }
 
 func TestUnFalloAlRegistrarLaAuditoriaAbortaElAcceso(t *testing.T) {
-	// Es el caso más delicado: si la auditoría no se puede escribir, el acceso
-	// no debe concederse. Un acceso sin rastro es exactamente lo que el
-	// registro inmutable existe para impedir.
+	// Si la auditoría no se puede escribir, el acceso no debe concederse.
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1").
 		otorgar("paciente-1", orgB, []string{"Observation"}, enUnAnio(h.now))
@@ -152,9 +140,7 @@ func TestUnFalloAlRegistrarLaAuditoriaAbortaElAcceso(t *testing.T) {
 }
 
 func TestUnFalloAlEmitirElEventoAbortaLaOperacion(t *testing.T) {
-	// El evento es lo que notifica al resto de la red. Si no se puede emitir,
-	// la transacción queda invisible para los suscriptores y es preferible
-	// abortarla a dejar el ledger y los observadores desincronizados.
+	// Sin el evento los suscriptores no se enteran de la transacción: debe abortar.
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1").
 		otorgar("paciente-1", orgB, []string{"Observation"}, enUnAnio(h.now))
@@ -168,8 +154,7 @@ func TestUnFalloAlEmitirElEventoAbortaLaOperacion(t *testing.T) {
 // --- Estado corrupto ---------------------------------------------------------
 
 func TestUnRegistroCorruptoSeReportaComoError(t *testing.T) {
-	// Un valor que no deserializa no puede tratarse como ausente: devolver el
-	// cero del struct haría pasar por activa a una institución dada de baja.
+	// Un valor que no deserializa es un error, no un registro ausente.
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1").
 		otorgar("paciente-1", orgB, []string{"Observation"}, enUnAnio(h.now))
@@ -199,8 +184,7 @@ func TestUnRegistroCorruptoSeReportaComoError(t *testing.T) {
 func TestUnHistorialCorruptoSeReportaComoError(t *testing.T) {
 	h := newHarness(t).registrar(orgA, orgC)
 
-	// Se corrompe la versión guardada en el historial, no el world state: la
-	// consulta puntual sigue funcionando y la del historial debe fallar.
+	// Se corrompe el historial, no el world state: solo debe fallar el historial.
 	for k, mods := range h.historial {
 		if strings.HasPrefix(k, "CLINIC_") {
 			for _, m := range mods {

@@ -1,8 +1,7 @@
 package consent_test
 
-// Tests de PublishAssetRef: la referencia que el BFF asciende al canal nacional
-// cuando un activo cruza una frontera jurisdiccional. El harness tiene un único
-// world state, así que acá modela "el canal nacional recibiendo la referencia".
+// Tests de PublishAssetRef. El harness tiene un único world state, que acá
+// modela el canal nacional que recibe la referencia.
 
 import (
 	"errors"

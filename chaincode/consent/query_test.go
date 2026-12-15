@@ -1,15 +1,8 @@
 package consent_test
 
-// Queries de solo lectura: las consultas puntuales, los listados y los
-// historiales.
-//
-// Son las operaciones que el resto de la batería nunca ejercitaba, porque las
-// otras suites prueban reglas de autorización y una query no autoriza nada. No
-// por eso están libres de invariantes: un listado que devuelve `nil` en lugar
-// de un array rompe el esquema de contractapi, un historial que pierde una
-// versión destruye la trazabilidad que el Proyecto declara como garantía, y una
-// consulta que devuelve el recurso de otro paciente sería una fuga de datos.
-// Eso es lo que se verifica acá.
+// Queries de solo lectura: consultas puntuales, listados e historiales. Se
+// verifica que los listados vacíos sean arrays y no nil, que los historiales
+// conserven cada versión y que cada consulta devuelva el registro pedido.
 
 import (
 	"strings"
@@ -45,8 +38,7 @@ func TestGetAssetDevuelveElActivoEmitido(t *testing.T) {
 func TestGetAssetDeUnIDInexistenteFalla(t *testing.T) {
 	h := newHarness(t).registrar(orgA)
 
-	// Un activo ausente tiene que distinguirse de uno vacío: devolver el cero
-	// del struct haría que el receptor lo tomara por un activo real.
+	// Un activo ausente debe fallar: el struct en cero parecería un activo real.
 	if _, err := h.as(orgA).sc.GetAsset(h.ctx, "no-existe"); err == nil {
 		t.Fatal("consultar un activo inexistente debe fallar, no devolver un activo vacío")
 	}
@@ -127,8 +119,7 @@ func TestGetAccessLogDeUnTxInexistenteFalla(t *testing.T) {
 // --- Listados ----------------------------------------------------------------
 
 // Un listado vacío debe ser un array y no nil: nil serializa a JSON "null" y el
-// esquema de contractapi exige "array". Es el mismo defecto que ya se corrigió
-// en RevokeConsent, y por eso se verifica en las tres colecciones.
+// esquema de contractapi exige "array".
 
 func TestLosListadosVaciosDevuelvenArrayYNoNil(t *testing.T) {
 	h := newHarness(t).registrar(orgA)
@@ -169,8 +160,7 @@ func TestGetAllAssetsDevuelveTodosYEnOrdenDeterminista(t *testing.T) {
 	if len(assets) != 3 {
 		t.Fatalf("se emitieron 3 activos y devolvió %d", len(assets))
 	}
-	// El recorrido por rango del world state va ordenado por clave, y de eso
-	// depende que dos invocaciones devuelvan lo mismo en el mismo orden.
+	// El recorrido por rango va ordenado por clave; de eso depende el determinismo.
 	var ids []string
 	for _, a := range assets {
 		ids = append(ids, a.FhirResourceID)
@@ -181,9 +171,8 @@ func TestGetAllAssetsDevuelveTodosYEnOrdenDeterminista(t *testing.T) {
 }
 
 func TestGetAllAssetsNoFiltraPorInstitucion(t *testing.T) {
-	// El canal es el límite de visibilidad, no la titularidad: todo miembro ve
-	// los metadatos de todos los activos. Lo que protege el contenido clínico
-	// es el cifrado y el consentimiento, no el ocultamiento del índice.
+	// Todo miembro del canal ve los metadatos de todos los activos; el contenido
+	// clínico lo protegen el cifrado y el consentimiento.
 	h := newHarness(t).registrar(orgA, orgB)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1")
 
@@ -238,8 +227,7 @@ func TestGetAllConsentsDevuelveLosOtorgados(t *testing.T) {
 // --- Historiales -------------------------------------------------------------
 
 func TestGetClinicHistoryConservaCadaVersion(t *testing.T) {
-	// La trazabilidad del registro de instituciones es una garantía declarada:
-	// el alta, la baja y la re-alta tienen que quedar las tres, en orden.
+	// El alta, la baja y la re-alta deben quedar las tres, en orden.
 	h := newHarness(t).registrar(orgA, orgC)
 	h.as(orgA).tx("tx-baja").sc.DeactivateClinic(h.ctx, orgC, "fin de convenio")
 	h.as(orgA).tx("tx-realta").sc.RegisterClinic(h.ctx, orgC, "Clínica C", "c.example.com", "peer0.c:7051")
@@ -291,8 +279,6 @@ func TestGetConsentHistoryRegistraElOtorgamientoYLaRevocacion(t *testing.T) {
 	if hist[1].Consent == nil || len(hist[1].Consent.ResourceTypes) != 1 {
 		t.Fatalf("tras revocar Condition debe quedar un solo tipo: %+v", hist[1].Consent)
 	}
-	// Que la versión previa siga siendo legible es lo que vuelve demostrable
-	// que el alcance fue más amplio antes de la revocación.
 	if hist[1].Consent.ResourceTypes[0] != "Observation" {
 		t.Fatalf("el tipo que sobrevive debe ser Observation: %v", hist[1].Consent.ResourceTypes)
 	}
@@ -322,9 +308,8 @@ func TestLosHistorialesDeUnaClaveSinEscriturasSonVacios(t *testing.T) {
 // --- Robustez de la deserialización -----------------------------------------
 
 func TestUnValorCorruptoEnElWorldStateSeReportaComoError(t *testing.T) {
-	// Si un valor del world state no deserializa, la query tiene que fallar en
-	// lugar de devolver un registro a medio llenar: un activo con campos en
-	// cero sería indistinguible de uno real para el receptor.
+	// Un valor que no deserializa debe hacer fallar la query, no devolver un
+	// registro a medio llenar.
 	h := newHarness(t).registrar(orgA)
 	h.as(orgA).emitir("obs-1", "Observation", "paciente-1")
 
@@ -353,13 +338,9 @@ func sorted(xs []string) bool {
 
 // --- Versiones sin valor en el historial -------------------------------------
 
-// El peer puede devolver una versión cuyo Value está vacío. El chaincode no
-// debe intentar deserializarla: hacerlo convertiría una versión legítima en un
-// error y cortaría la consulta del historial completo, que es justamente la
-// evidencia de trazabilidad que el Proyecto declara.
-//
-// La condición que lo evita es `len(mod.Value) > 0`. Estos dos casos la fijan:
-// sin ellos, relajarla a `>= 0` pasa inadvertido.
+// El peer puede devolver una versión con Value vacío y el chaincode no debe
+// deserializarla. Estos casos fijan la condición `len(mod.Value) > 0`: sin
+// ellos, relajarla a `>= 0` no lo detecta ningún test.
 
 func TestUnaVersionSinValorNoRompeElHistorialDeClinica(t *testing.T) {
 	h := newHarness(t).registrar(orgA, orgC)

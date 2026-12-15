@@ -10,22 +10,11 @@ import (
 
 // Clinic es el registro on-chain de una institución habilitada en el bus.
 //
-// No reemplaza a la membresía de Fabric — el alta y la baja de verdad son
-// actualizaciones de configuración del canal (scripts/addOrg.sh y removeOrg.sh),
-// y sin MSP en el canal una org no puede ni firmar una transacción. Este
-// registro cumple dos funciones que la config del canal no cubre:
-//
-//  1. Auditoría: la config de canal guarda el estado actual, no la historia.
-//     Acá cada alta y cada baja quedan como versiones separadas e inmutables
-//     (GetClinicHistory), con quién la ejecutó, cuándo y por qué motivo.
-//  2. Datos de la institución: nombre legible, dominio y endpoint, que el
-//     canal no modela y que la capa de aplicación necesita para mostrar algo
-//     más útil que un MSP ID.
-//
-// Consecuencia de diseño: una org podría estar en el canal y no acá (alta a
-// mano, sin RegisterClinic). Ese caso se trata como NO habilitada —
-// CheckAccess la deniega — porque el registro es la lista de instituciones
-// admitidas en el bus, y el default es negar.
+// No reemplaza la membresía de Fabric (scripts/addOrg.sh y removeOrg.sh): la
+// config del canal guarda solo el estado actual, mientras que acá cada alta y
+// baja queda como versión inmutable con autor, fecha y motivo, junto con datos
+// que el canal no modela (nombre, dominio, endpoint). Una org que está en el
+// canal pero no en este registro se trata como no habilitada.
 type Clinic struct {
 	MspID           string `json:"MspID"`
 	Nombre          string `json:"Nombre"`
@@ -48,7 +37,7 @@ const (
 	clinicKeyPrefix = "CLINIC_"
 
 	// EventClinicRegistered y EventClinicDeactivated los escucha el dashboard
-	// para refrescar la topología sin tener que hacer polling.
+	// para refrescar la topología.
 	EventClinicRegistered  = "ClinicRegistered"
 	EventClinicDeactivated = "ClinicDeactivated"
 )
@@ -99,13 +88,9 @@ func requireActiveCaller(ctx contractapi.TransactionContextInterface) (string, e
 	return mspID, nil
 }
 
-// RegisterClinic da de alta una institución en el registro del bus.
-//
-// Quien la registra tiene que ser una clínica ya activa, con una excepción
-// acotada: si el registro está vacío, cualquier miembro del canal puede
-// escribir la primera entrada. Es el arranque en frío de la red — la primera
-// clínica no tiene a nadie que la avale — y se cierra solo, porque a partir de
-// la primera clínica activa la excepción deja de aplicar.
+// RegisterClinic da de alta una institución en el registro del bus. Debe
+// firmarla una clínica activa, salvo con el registro vacío: la primera clínica
+// de la red no tiene quien la avale.
 func (s *SmartContract) RegisterClinic(ctx contractapi.TransactionContextInterface, mspID string, nombre string, domain string, peerEndpoint string) error {
 	if mspID == "" || nombre == "" {
 		return fmt.Errorf("mspID y nombre son obligatorios")
@@ -149,8 +134,7 @@ func (s *SmartContract) RegisterClinic(ctx contractapi.TransactionContextInterfa
 		RegisteredByOrg: callerMSP,
 		RegisteredAt:    now,
 	}
-	// Un alta después de una baja reusa la clave: la versión anterior no se
-	// pierde, queda en el historial del ledger igual que un consentimiento.
+	// Una re-alta reusa la clave; la versión anterior queda en el historial.
 
 	clinicJSON, err := json.Marshal(clinic)
 	if err != nil {

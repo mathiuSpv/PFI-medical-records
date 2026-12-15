@@ -8,12 +8,10 @@ import (
 	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
-// Consent es el consentimiento de un paciente (identificado por su hash) para
-// que una org acceda a ciertos resource types hasta una fecha de expiración.
-// No se borra nunca: RevokeConsent lo actualiza (Revoked=true y/o recorta
-// ResourceTypes), y el historial de versiones queda en el ledger vía
-// GetHistoryForKey — eso es lo que da el "historial inmutable" pedido, sin
-// necesidad de un array de eventos manual en el propio documento.
+// Consent es el consentimiento de un paciente (por su hash) para que una org
+// acceda a ciertos resource types hasta una fecha de expiración. Nunca se
+// borra: RevokeConsent lo actualiza y las versiones quedan en el historial del
+// ledger.
 type Consent struct {
 	PatientIDHash string   `json:"PatientIDHash"`
 	GrantedToOrg  string   `json:"GrantedToOrg"`
@@ -31,15 +29,10 @@ func consentKey(patientIDHash string, grantedToOrg string) string {
 	return consentKeyPrefix + patientIDHash + "_" + grantedToOrg
 }
 
-// GrantConsent otorga (o reemplaza) el consentimiento de patientIDHash para
-// que grantedToOrg acceda a resourceTypesJSON (array JSON de strings, p.ej.
-// ["Observation","MedicationRequest"]) hasta expiry (RFC3339).
-//
-// Mínimo privilegio: resourceTypes no puede quedar vacío ni expiry en el
-// pasado — no existe la variante "otorgar todo para siempre" por default,
-// hay que ser explícito. La org otorgante (quien firma la tx, normalmente la
-// clínica que tiene al paciente) queda registrada para poder validar quién
-// puede revocar después.
+// GrantConsent otorga o reemplaza el consentimiento de patientIDHash para que
+// grantedToOrg acceda a resourceTypesJSON (array JSON de strings) hasta expiry
+// (RFC3339). Por mínimo privilegio exige al menos un tipo y un expiry futuro; la
+// org que firma queda como otorgante y es la única que puede revocar.
 func (s *SmartContract) GrantConsent(ctx contractapi.TransactionContextInterface, patientIDHash string, grantedToOrg string, resourceTypesJSON string, expiry string) error {
 	if patientIDHash == "" || grantedToOrg == "" {
 		return fmt.Errorf("patientIDHash y grantedToOrg son obligatorios")
@@ -68,9 +61,7 @@ func (s *SmartContract) GrantConsent(ctx contractapi.TransactionContextInterface
 		return fmt.Errorf("expiry debe ser posterior al momento del otorgamiento")
 	}
 
-	// Ambos extremos tienen que ser clínicas habilitadas en el bus: otorgar
-	// acceso a una institución dada de baja dejaría un consentimiento vigente
-	// apuntando a alguien que ya no debería poder pedir nada.
+	// Ambos extremos tienen que ser clínicas activas en el bus.
 	grantorOrg, err := requireActiveCaller(ctx)
 	if err != nil {
 		return err
@@ -151,9 +142,8 @@ func (s *SmartContract) RevokeConsent(ctx contractapi.TransactionContextInterfac
 	}
 
 	if len(toRevoke) == 0 {
-		// []string{} y no nil: nil serializa a JSON "null", que el schema
-		// autogenerado por contractapi rechaza donde espera "array" (rompe
-		// GetConsent). []string{} serializa a "[]".
+		// []string{} y no nil: nil serializa a JSON "null" y el schema de
+		// contractapi exige "array".
 		consentRecord.ResourceTypes = []string{}
 		consentRecord.Revoked = true
 	} else {
@@ -200,10 +190,8 @@ func (s *SmartContract) GetAllConsents(ctx contractapi.TransactionContextInterfa
 	return getAllByPrefix[Consent](ctx, consentKeyPrefix)
 }
 
-// ConsentHistoryEntry es una versión histórica de un Consent, tal como quedó
-// en un momento dado del ledger (GetHistoryForKey). Es lo que hace auditable
-// el "historial inmutable" pedido para RevokeConsent: cada Grant/Revoke queda
-// como una entrada separada e insertable, nunca se reescribe ni se borra.
+// ConsentHistoryEntry es una versión histórica de un Consent según
+// GetHistoryForKey. Cada Grant y Revoke queda como una entrada separada.
 type ConsentHistoryEntry struct {
 	TxID      string   `json:"TxID"`
 	Timestamp string   `json:"Timestamp"`
